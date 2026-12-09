@@ -1,0 +1,22 @@
+{
+  "name": "prisma-sky",
+  "version": "1.0.0",
+  "description": "Self-hosted family wall dashboard (Skylight-style) for old iPads",
+  "main": "server/index.js",
+  "private": true,
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "DATA_DIR=./data node server/index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^2.0.2",
+    "node-ical": "^0.27.7"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.35.6"
+  }
+}

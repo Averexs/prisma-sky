@@ -1,0 +1,136 @@
+# 🌈 Prisma Sky
+
+A self-hosted, Skylight-style family wall calendar and dashboard. It's built to turn an **old iPad** into a full-screen family hub. It runs in **Docker**, and you set up everything from a **web admin console**.
+
+- **Dashboard (iPad):** `http://<server-ip>:8080/`
+- **Admin console:** `http://<server-ip>:8080/admin`
+
+## Features
+
+| Skylight feature | Prisma Sky |
+|---|---|
+| Calendar sync (Google, iCloud, Outlook…) | ✅ Subscribe to any ICS/webcal feed, with color coding per person |
+| Calendar views | ✅ Day (one column per family member), Week, Month, List; filter by person |
+| Add events on the tablet | ✅ Local events with repeat (daily/weekly/biweekly/monthly/yearly), "delete this one / all" |
+| Family profiles | ✅ Name, emoji avatar, color, birthday (birthdays appear on the calendar automatically) |
+| Chore chart & routines | ✅ Per-person columns, morning/afternoon/evening groups, daily/weekday/monthly/one-off, tap to complete with a celebration |
+| Rewards / stars | ✅ Chores earn stars, kids redeem rewards, optional parent PIN |
+| Meal planning | ✅ Weekly grid, custom meal slots, recipe box, "add ingredients to grocery list" |
+| Lists | ✅ Grocery, to-do, any list; add from the tablet keyboard or the admin |
+| Photo frame / screensaver | ✅ Upload photos, auto-resize for old iPads, idle slideshow with clock & weather |
+| Sleep mode | ✅ Nightly dim clock, black screen or photos; auto dark theme |
+| Weather | ✅ Current + forecast via Open-Meteo (no API key) |
+| — | ➕ Countdowns, message board, text widget, web embed (e.g. Home Assistant) |
+| — | ➕ **Fully customizable home screen**: drag-and-drop widget layout editor, themes, fonts, text size, tab order |
+
+Everything is stored in one JSON file (`data/db.json`) plus a photos folder. There's no database to manage.
+
+## Quick start
+
+The image is built automatically by GitHub Actions for `amd64`, `arm64` and `armv7` (so it runs on a Raspberry Pi as well), and published to `ghcr.io/averexs/prisma-sky`.
+
+1. On your server, create a folder with this `docker-compose.yml`:
+
+```yaml
+services:
+  prisma-sky:
+    image: ghcr.io/averexs/prisma-sky:latest
+    container_name: prisma-sky
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - ADMIN_PASSWORD=change-me       # password for the admin console
+      - TZ=America/New_York            # your time zone
+    volumes:
+      - ./data:/data
+```
+
+2. Start it:
+
+```bash
+docker compose up -d
+```
+
+3. Open `http://<server-ip>:8080/admin` to set things up, then `http://<server-ip>:8080/` on the iPad.
+
+**Update to the latest version:** `docker compose pull && docker compose up -d`
+
+**Build from source instead:** clone the repo and run `docker compose -f docker-compose.build.yml up -d --build`.
+
+Data persists in `./data` next to `docker-compose.yml`.
+
+### Environment variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ADMIN_PASSWORD` | *(empty = no login)* | Password for `/admin`. **Set this.** |
+| `TZ` | container default (UTC) | **Set to your time zone** (e.g. `America/New_York`). All-day events, chores and repeats use it. |
+| `PORT` | `8080` | Port inside the container |
+| `DATA_DIR` | `/data` | Where `db.json` and photos live |
+| `SESSION_SECRET` | auto-generated | Signs admin login cookies |
+
+### Run without Docker
+
+```bash
+npm install
+ADMIN_PASSWORD=secret TZ=America/New_York npm run dev   # stores data in ./data
+```
+
+Requires Node 18+.
+
+## Setting up the iPad
+
+1. Open **Safari** on the iPad and go to `http://<server-ip>:8080/`.
+2. Tap **Share → Add to Home Screen**. Launch it from the icon. It runs full-screen with no browser bars (`apple-mobile-web-app-capable`).
+3. **Settings → Display & Brightness → Auto-Lock → Never**, and keep it plugged in.
+4. Optional: **Settings → Accessibility → Guided Access** to lock the iPad to the dashboard.
+5. Give your server a fixed IP (a DHCP reservation in your router) so the home-screen icon keeps working.
+
+**Compatibility:** the tablet app is plain ES5 JavaScript with no build step. It avoids CSS grid, flex `gap`, `fetch` and modern APIs, so it works on **Safari for iOS 9.3+**. That covers iPad 2/3/4, iPad mini 1–4, iPad Air 1–2 and every newer model. The layout scales with screen size and works in both landscape and portrait (in portrait, widgets stack and the tab bar moves to the bottom).
+
+> Tip for very old iPads: emoji newer than your iOS version show up as blank boxes. Pick classic emoji for avatars and icons.
+
+## Connecting calendars
+
+In **Admin → Calendars → Add calendar**, paste an ICS link and click **Test URL**:
+
+- **Google Calendar:** Settings → *your calendar* → Integrate calendar → **Secret address in iCal format**
+- **iCloud:** Calendar app → share icon next to the calendar → **Public Calendar** → copy link (`webcal://` is fine)
+- **Outlook / Microsoft 365:** Settings → Calendar → Shared calendars → **Publish a calendar** → ICS link
+- School, sports-team and holiday calendars usually offer an "iCal/ICS subscribe" link.
+
+Assign each calendar to a family member to color-code it. Subscribed calendars are **read-only**. Events created on the tablet or in the admin are stored in Prisma Sky itself (Skylight's two-way Google sync needs OAuth and is not included).
+
+## Customizing the dashboard
+
+- **Home layout:** drag and resize widgets on a 12×8 grid. Click a widget to set its options (for example, an agenda for just one child, a specific grocery list, or photo timing). You can change the grid size and spacing.
+- **Widgets:** Clock, Weather, Agenda, Month calendar, Chores, Today's meals, List, Countdowns, Photo frame, Message board, Star chart, Family, Text/note, Web embed.
+- **Appearance:** theme presets, colors, light/dark/auto, font, text size, corner roundness, background photo.
+- **Navigation tabs:** show, hide, reorder, rename or re-icon the Home / Calendar / Chores / Rewards / Meals / Lists / Photos tabs.
+- **Tablet permissions:** choose which things can be edited on the tablet itself.
+
+Changes appear on the iPad within about 8 seconds, with no reload needed.
+
+## Security notes
+
+- The **dashboard and its edit endpoints are open to anyone on your network**. That's what makes a shared family tablet work. Don't expose port 8080 to the internet. For remote access, use a VPN (Tailscale/WireGuard) or a reverse proxy with authentication.
+- The admin console is protected by `ADMIN_PASSWORD`, with a 30-day login cookie and login rate limiting.
+- The parent PIN is a convenience lock for kids, not a security boundary.
+
+## Backups
+
+**Admin → Backup & restore** downloads everything as JSON. To include photos, back up the whole `./data` folder.
+
+## Project layout
+
+```
+server/            Node.js + Express API
+  index.js         routes (tablet + admin), photo upload, backups
+  store.js         JSON-file storage with atomic writes
+  calendar.js      ICS fetching/expansion (node-ical) + local recurring events
+  weather.js       Open-Meteo client
+public/tablet/     iPad dashboard (ES5, no build step)
+public/admin/      admin console
+public/icons/      home-screen icons
+```

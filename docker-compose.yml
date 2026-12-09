@@ -1,0 +1,15 @@
+# Prisma Sky — pull the prebuilt image from GitHub and run it.
+#   docker compose up -d
+# Then open http://<server-ip>:8080/admin
+services:
+  prisma-sky:
+    image: ghcr.io/averexs/prisma-sky:latest
+    container_name: prisma-sky
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - ADMIN_PASSWORD=change-me       # password for the admin console
+      - TZ=America/New_York            # your time zone
+    volumes:
+      - ./data:/data

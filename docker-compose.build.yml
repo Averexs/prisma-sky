@@ -1,0 +1,15 @@
+# Build the image yourself from source instead of pulling it:
+#   docker compose -f docker-compose.build.yml up -d --build
+services:
+  prisma-sky:
+    build: .
+    image: prisma-sky:local
+    container_name: prisma-sky
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - ADMIN_PASSWORD=change-me
+      - TZ=America/New_York
+    volumes:
+      - ./data:/data

@@ -1,0 +1,466 @@
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const express = require('express');
+const multer = require('multer');
+const store = require('./store');
+const calendar = require('./calendar');
+const weather = require('./weather');
+
+let sharp = null;
+try { sharp = require('sharp'); } catch (e) { console.warn('[photos] sharp not available, photos will not be resized'); }
+
+store.load();
+
+const PORT = parseInt(process.env.PORT || '8080', 10);
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const PUBLIC = path.join(__dirname, '..', 'public');
+
+// Session secret persists in the data dir so logins survive restarts.
+const secretFile = path.join(store.DATA_DIR, '.session-secret');
+let SECRET = process.env.SESSION_SECRET;
+if (!SECRET) {
+  if (fs.existsSync(secretFile)) SECRET = fs.readFileSync(secretFile, 'utf8').trim();
+  else { SECRET = crypto.randomBytes(32).toString('hex'); fs.writeFileSync(secretFile, SECRET); }
+}
+
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', true);
+app.use(express.json({ limit: '20mb' }));
+
+// ---------- helpers ----------
+const db = () => store.get();
+const uid = store.uid;
+const ymd = calendar.ymd;
+const parseYmd = calendar.parseYmd;
+
+function sign(v) { return crypto.createHmac('sha256', SECRET).update(String(v)).digest('hex'); }
+function parseCookies(req) {
+  const out = {};
+  (req.headers.cookie || '').split(';').forEach(p => {
+    const i = p.indexOf('=');
+    if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim());
+  });
+  return out;
+}
+function isAdmin(req) {
+  if (!ADMIN_PASSWORD) return true;
+  const c = parseCookies(req).ps_admin;
+  if (!c) return false;
+  const [exp, sig] = c.split('.');
+  return sig && sig === sign(exp) && Number(exp) > Date.now();
+}
+function requireAdmin(req, res, next) {
+  if (isAdmin(req)) return next();
+  res.status(401).json({ error: 'Not logged in' });
+}
+function bad(res, msg, code) { res.status(code || 400).json({ error: msg }); }
+function pick(obj, keys) { const o = {}; keys.forEach(k => { if (obj[k] !== undefined) o[k] = obj[k]; }); return o; }
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+function checkPin(pin) {
+  const p = db().settings.parentPin;
+  return !p || String(pin || '') === String(p);
+}
+
+function publicState() {
+  const d = db();
+  const s = JSON.parse(JSON.stringify(d.settings));
+  s.hasPin = !!s.parentPin;
+  delete s.parentPin;
+  return {
+    version: d.version,
+    serverTime: Date.now(),
+    settings: s,
+    members: d.members,
+    chores: d.chores,
+    choreDone: d.choreDone,
+    rewards: d.rewards,
+    redemptions: d.redemptions.slice(-50),
+    lists: d.lists,
+    countdowns: d.countdowns,
+    notes: d.notes,
+    photos: d.photos.map(p => ({ id: p.id, url: '/photos/' + p.file, caption: p.caption || '', w: p.w, h: p.h })),
+    meals: d.meals,
+    recipes: d.recipes.map(r => pick(r, ['id', 'title', 'icon']))
+  };
+}
+
+// ---------- static ----------
+app.use('/photos', express.static(path.join(store.PHOTO_DIR), { maxAge: '30d', immutable: true }));
+app.use('/icons', express.static(path.join(PUBLIC, 'icons'), { maxAge: '7d' }));
+app.use('/admin', express.static(path.join(PUBLIC, 'admin'), { index: 'index.html', maxAge: 0 }));
+app.get('/manifest.json', (req, res) => {
+  const s = db().settings;
+  res.type('application/manifest+json').send(JSON.stringify({
+    name: s.title || 'Prisma Sky', short_name: (s.title || 'Prisma Sky').slice(0, 12),
+    start_url: '/', scope: '/', display: 'standalone', orientation: 'any',
+    background_color: s.theme.background, theme_color: s.theme.background,
+    icons: [
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }
+    ]
+  }));
+});
+app.get('/apple-touch-icon.png', (req, res) => res.sendFile(path.join(PUBLIC, 'icons', 'apple-touch-icon.png')));
+app.get('/favicon.ico', (req, res) => res.sendFile(path.join(PUBLIC, 'icons', 'icon-192.png')));
+app.use('/', express.static(path.join(PUBLIC, 'tablet'), { index: 'index.html', maxAge: 0 }));
+
+// ---------- tablet (read) ----------
+app.get('/api/health', (req, res) => res.json({ ok: true }));
+app.get('/api/version', (req, res) => res.json({ version: db().version, serverTime: Date.now() }));
+app.get('/api/state', (req, res) => res.json(publicState()));
+
+app.get('/api/events', async (req, res) => {
+  const from = req.query.start ? parseYmd(req.query.start) : calendar.addDays(new Date(), -7);
+  const to = req.query.end ? parseYmd(req.query.end) : calendar.addDays(new Date(), 35);
+  if (isNaN(from) || isNaN(to) || to - from > 400 * 86400000) return bad(res, 'Bad range');
+  try { res.json({ events: await calendar.getEvents(from, to) }); }
+  catch (e) { bad(res, e.message, 500); }
+});
+
+app.get('/api/weather', async (req, res) => res.json(await weather.getWeather()));
+
+app.post('/api/verify-pin', (req, res) => res.json({ ok: checkPin(req.body.pin) }));
+
+// ---------- tablet (write) ----------
+function editingAllowed(kind) {
+  return (req, res, next) => {
+    const te = db().settings.tabletEditing || {};
+    if (te[kind] === false && !isAdmin(req)) return bad(res, 'Editing ' + kind + ' from the tablet is turned off', 403);
+    next();
+  };
+}
+
+// Chores
+app.post('/api/chores/:id/toggle', editingAllowed('chores'), (req, res) => {
+  const d = db();
+  const ch = d.chores.find(c => c.id === req.params.id);
+  if (!ch) return bad(res, 'Chore not found', 404);
+  const date = req.body.date || ymd(new Date());
+  const key = ch.id + '|' + date;
+  const member = d.members.find(m => m.id === ch.memberId);
+  const stars = Number(ch.stars) || 0;
+  if (d.choreDone[key]) {
+    delete d.choreDone[key];
+    if (member) member.stars = Math.max(0, (member.stars || 0) - stars);
+  } else {
+    d.choreDone[key] = { at: Date.now() };
+    if (member) member.stars = (member.stars || 0) + stars;
+  }
+  store.touch();
+  res.json({ done: !!d.choreDone[key], stars: member ? member.stars : 0 });
+});
+
+app.post('/api/chores', editingAllowed('chores'), (req, res) => {
+  const b = req.body || {};
+  if (!b.title) return bad(res, 'Title required');
+  const ch = {
+    id: uid(), title: String(b.title).slice(0, 120), icon: b.icon || '', memberId: b.memberId || '',
+    stars: Number(b.stars) || 0, timeOfDay: b.timeOfDay || 'anytime',
+    repeat: b.repeat || { type: 'once', date: b.date || ymd(new Date()), days: [] }
+  };
+  db().chores.push(ch); store.touch(); res.json(ch);
+});
+
+// Rewards
+app.post('/api/rewards/:id/redeem', (req, res) => {
+  const d = db();
+  if (!checkPin(req.body.pin) && !isAdmin(req)) return bad(res, 'Wrong PIN', 403);
+  const r = d.rewards.find(x => x.id === req.params.id);
+  const m = d.members.find(x => x.id === req.body.memberId);
+  if (!r || !m) return bad(res, 'Not found', 404);
+  if ((m.stars || 0) < (Number(r.cost) || 0)) return bad(res, m.name + " doesn't have enough stars yet");
+  m.stars -= Number(r.cost) || 0;
+  d.redemptions.push({ id: uid(), rewardId: r.id, rewardTitle: r.title, memberId: m.id, cost: r.cost, at: Date.now() });
+  store.touch();
+  res.json({ ok: true, stars: m.stars });
+});
+
+// Lists
+app.post('/api/lists/:id/items', editingAllowed('lists'), (req, res) => {
+  const l = db().lists.find(x => x.id === req.params.id);
+  if (!l) return bad(res, 'List not found', 404);
+  const text = String(req.body.text || '').trim().slice(0, 200);
+  if (!text) return bad(res, 'Text required');
+  const item = { id: uid(), text, done: false, memberId: req.body.memberId || '', at: Date.now() };
+  l.items.push(item); store.touch(); res.json(item);
+});
+app.patch('/api/lists/:id/items/:itemId', editingAllowed('lists'), (req, res) => {
+  const l = db().lists.find(x => x.id === req.params.id);
+  const it = l && l.items.find(x => x.id === req.params.itemId);
+  if (!it) return bad(res, 'Not found', 404);
+  Object.assign(it, pick(req.body, ['text', 'done', 'memberId']));
+  store.touch(); res.json(it);
+});
+app.delete('/api/lists/:id/items/:itemId', editingAllowed('lists'), (req, res) => {
+  const l = db().lists.find(x => x.id === req.params.id);
+  if (!l) return bad(res, 'Not found', 404);
+  l.items = l.items.filter(x => x.id !== req.params.itemId);
+  store.touch(); res.json({ ok: true });
+});
+app.post('/api/lists/:id/clear-done', editingAllowed('lists'), (req, res) => {
+  const l = db().lists.find(x => x.id === req.params.id);
+  if (!l) return bad(res, 'Not found', 404);
+  l.items = l.items.filter(x => !x.done);
+  store.touch(); res.json({ ok: true });
+});
+
+// Meals
+const MEAL_KEYS = ['date', 'slot', 'title', 'notes', 'url', 'recipeId', 'memberId'];
+app.post('/api/meals', editingAllowed('meals'), (req, res) => {
+  const b = req.body || {};
+  if (!b.date || !b.title) return bad(res, 'Date and title required');
+  const m = Object.assign({ id: uid() }, pick(b, MEAL_KEYS));
+  db().meals.push(m); store.touch(); res.json(m);
+});
+app.put('/api/meals/:id', editingAllowed('meals'), (req, res) => {
+  const m = db().meals.find(x => x.id === req.params.id);
+  if (!m) return bad(res, 'Not found', 404);
+  Object.assign(m, pick(req.body, MEAL_KEYS)); store.touch(); res.json(m);
+});
+app.delete('/api/meals/:id', editingAllowed('meals'), (req, res) => {
+  db().meals = db().meals.filter(x => x.id !== req.params.id); store.touch(); res.json({ ok: true });
+});
+
+// Local events
+const EVENT_KEYS = ['title', 'allDay', 'start', 'end', 'startDate', 'endDate', 'memberIds', 'location', 'notes', 'repeat', 'repeatUntil', 'color'];
+function cleanEvent(b) {
+  const e = pick(b, EVENT_KEYS);
+  e.allDay = !!e.allDay;
+  if (e.allDay) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(e.startDate || '')) throw new Error('Start date required');
+    if (!e.endDate || e.endDate < e.startDate) e.endDate = e.startDate;
+    delete e.start; delete e.end;
+  } else {
+    e.start = Number(e.start); e.end = Number(e.end);
+    if (!e.start) throw new Error('Start time required');
+    if (!e.end || e.end < e.start) e.end = e.start + 3600000;
+    delete e.startDate; delete e.endDate;
+  }
+  if (!Array.isArray(e.memberIds)) e.memberIds = [];
+  return e;
+}
+app.post('/api/events', editingAllowed('events'), (req, res) => {
+  if (!req.body.title) return bad(res, 'Title required');
+  try { const e = Object.assign({ id: uid() }, cleanEvent(req.body)); db().events.push(e); store.touch(); res.json(e); }
+  catch (err) { bad(res, err.message); }
+});
+app.put('/api/events/:id', editingAllowed('events'), (req, res) => {
+  const d = db(); const i = d.events.findIndex(x => x.id === req.params.id);
+  if (i < 0) return bad(res, 'Not found', 404);
+  try { d.events[i] = Object.assign({ id: d.events[i].id, exdates: d.events[i].exdates }, cleanEvent(req.body)); store.touch(); res.json(d.events[i]); }
+  catch (err) { bad(res, err.message); }
+});
+app.delete('/api/events/:id', editingAllowed('events'), (req, res) => {
+  const d = db();
+  const ev = d.events.find(x => x.id === req.params.id);
+  if (!ev) return bad(res, 'Not found', 404);
+  if (req.query.occurrence && ev.repeat && ev.repeat !== 'none') {
+    ev.exdates = (ev.exdates || []).concat([req.query.occurrence]);
+  } else {
+    d.events = d.events.filter(x => x.id !== req.params.id);
+  }
+  store.touch(); res.json({ ok: true });
+});
+
+// Notes / message board
+app.post('/api/notes', editingAllowed('notes'), (req, res) => {
+  const text = String(req.body.text || '').trim().slice(0, 500);
+  if (!text) return bad(res, 'Text required');
+  const n = { id: uid(), text, memberId: req.body.memberId || '', color: req.body.color || '', at: Date.now() };
+  db().notes.push(n); store.touch(); res.json(n);
+});
+app.delete('/api/notes/:id', editingAllowed('notes'), (req, res) => {
+  db().notes = db().notes.filter(x => x.id !== req.params.id); store.touch(); res.json({ ok: true });
+});
+
+// ---------- admin ----------
+app.get('/api/admin/session', (req, res) => res.json({ loggedIn: isAdmin(req), passwordSet: !!ADMIN_PASSWORD }));
+
+const loginAttempts = {};
+app.post('/api/admin/login', (req, res) => {
+  const ip = req.ip || 'x';
+  const a = loginAttempts[ip] || { n: 0, t: Date.now() };
+  if (Date.now() - a.t > 15 * 60000) { a.n = 0; a.t = Date.now(); }
+  if (a.n >= 10) return bad(res, 'Too many attempts, try again in 15 minutes', 429);
+  if (!ADMIN_PASSWORD || safeEqual(req.body.password || '', ADMIN_PASSWORD)) {
+    delete loginAttempts[ip];
+    const exp = Date.now() + 30 * 86400000;
+    res.setHeader('Set-Cookie', 'ps_admin=' + exp + '.' + sign(exp) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + 30 * 86400);
+    return res.json({ ok: true });
+  }
+  a.n++; loginAttempts[ip] = a;
+  bad(res, 'Wrong password', 401);
+});
+app.post('/api/admin/logout', (req, res) => {
+  res.setHeader('Set-Cookie', 'ps_admin=; Path=/; HttpOnly; Max-Age=0');
+  res.json({ ok: true });
+});
+
+app.use('/api/admin', requireAdmin);
+
+app.get('/api/admin/db', (req, res) => {
+  const d = JSON.parse(JSON.stringify(db()));
+  res.json(Object.assign(d, { calendarStatus: calendar.status() }));
+});
+
+app.put('/api/admin/settings', (req, res) => {
+  const d = db();
+  const b = req.body || {};
+  const prevLoc = JSON.stringify(d.settings.location);
+  Object.keys(b).forEach(k => {
+    if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && d.settings[k] && typeof d.settings[k] === 'object' && !Array.isArray(d.settings[k])) {
+      d.settings[k] = Object.assign({}, d.settings[k], b[k]);
+    } else {
+      d.settings[k] = b[k];
+    }
+  });
+  if (JSON.stringify(d.settings.location) !== prevLoc) weather.invalidate();
+  store.touch();
+  res.json(d.settings);
+});
+
+app.post('/api/admin/settings/reset-layout', (req, res) => {
+  db().settings.layout = store.defaultSettings().layout; store.touch(); res.json(db().settings.layout);
+});
+
+// Generic CRUD for collections
+const ADMIN_COLLECTIONS = ['members', 'calendars', 'events', 'chores', 'rewards', 'meals', 'recipes', 'lists', 'countdowns', 'notes', 'redemptions'];
+app.post('/api/admin/:col', (req, res, next) => {
+  const col = req.params.col;
+  if (ADMIN_COLLECTIONS.indexOf(col) === -1) return next();
+  let item = Object.assign({}, req.body, { id: uid() });
+  if (col === 'events') { try { item = Object.assign({ id: item.id }, cleanEvent(req.body)); } catch (e) { return bad(res, e.message); } }
+  if (col === 'lists' && !Array.isArray(item.items)) item.items = [];
+  if (col === 'members' && item.stars === undefined) item.stars = 0;
+  db()[col].push(item); store.touch(); res.json(item);
+});
+app.put('/api/admin/:col/:id', (req, res, next) => {
+  const col = req.params.col;
+  if (ADMIN_COLLECTIONS.indexOf(col) === -1) return next();
+  const arr = db()[col]; const i = arr.findIndex(x => x.id === req.params.id);
+  if (i < 0) return bad(res, 'Not found', 404);
+  let upd = Object.assign({}, arr[i], req.body, { id: arr[i].id });
+  if (col === 'events') { try { upd = Object.assign({ id: arr[i].id, exdates: arr[i].exdates }, cleanEvent(upd)); } catch (e) { return bad(res, e.message); } }
+  if (col === 'calendars') calendar.forget(arr[i].id);
+  arr[i] = upd; store.touch(); res.json(upd);
+});
+app.delete('/api/admin/:col/:id', (req, res, next) => {
+  const col = req.params.col;
+  if (ADMIN_COLLECTIONS.indexOf(col) === -1) return next();
+  db()[col] = db()[col].filter(x => x.id !== req.params.id);
+  if (col === 'chores') Object.keys(db().choreDone).forEach(k => { if (k.indexOf(req.params.id + '|') === 0) delete db().choreDone[k]; });
+  if (col === 'calendars') calendar.forget(req.params.id);
+  store.touch(); res.json({ ok: true });
+});
+app.post('/api/admin/reorder/:col', (req, res) => {
+  const col = req.params.col;
+  if (ADMIN_COLLECTIONS.indexOf(col) === -1) return bad(res, 'Bad collection');
+  const ids = req.body.ids || [];
+  const arr = db()[col];
+  arr.sort((a, b) => {
+    const ia = ids.indexOf(a.id), ib = ids.indexOf(b.id);
+    return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
+  });
+  store.touch(); res.json({ ok: true });
+});
+
+// Calendars
+app.post('/api/admin/calendar-test', async (req, res) => {
+  try { res.json(await calendar.testUrl(req.body.url)); } catch (e) { bad(res, e.message); }
+});
+app.post('/api/admin/calendar-refresh', async (req, res) => {
+  await calendar.refreshAll(); store.touch(); res.json(calendar.status());
+});
+
+// Weather geocode
+app.get('/api/admin/geocode', async (req, res) => {
+  try { res.json(await weather.geocode(req.query.q || '')); } catch (e) { bad(res, e.message); }
+});
+
+// Photos
+const upload = multer({
+  dest: path.join(store.DATA_DIR, 'tmp'),
+  limits: { fileSize: 40 * 1024 * 1024, files: 50 },
+  fileFilter: (req, file, cb) => cb(null, /^image\//.test(file.mimetype))
+});
+app.post('/api/admin/photos', upload.array('photos', 50), async (req, res) => {
+  const added = [];
+  for (const f of req.files || []) {
+    const id = uid();
+    try {
+      let file, w, h;
+      if (sharp) {
+        // Resize so old iPads don't run out of memory in the slideshow.
+        file = id + '.jpg';
+        const info = await sharp(f.path).rotate().resize(2048, 2048, { fit: 'inside', withoutEnlargement: true })
+          .jpeg({ quality: 82, mozjpeg: true }).toFile(path.join(store.PHOTO_DIR, file));
+        w = info.width; h = info.height;
+        fs.unlinkSync(f.path);
+      } else {
+        const ext = (path.extname(f.originalname) || '.jpg').toLowerCase().replace(/[^.a-z0-9]/g, '');
+        file = id + ext;
+        fs.renameSync(f.path, path.join(store.PHOTO_DIR, file));
+      }
+      const p = { id, file, caption: '', original: f.originalname, w, h, uploadedAt: Date.now() };
+      db().photos.push(p); added.push(p);
+    } catch (e) {
+      console.warn('[photos] could not process ' + f.originalname + ': ' + e.message);
+      try { fs.unlinkSync(f.path); } catch (x) {}
+    }
+  }
+  store.touch();
+  res.json({ added, skipped: (req.files || []).length - added.length });
+});
+app.put('/api/admin/photos/:id', (req, res) => {
+  const p = db().photos.find(x => x.id === req.params.id);
+  if (!p) return bad(res, 'Not found', 404);
+  if (req.body.caption !== undefined) p.caption = String(req.body.caption).slice(0, 200);
+  store.touch(); res.json(p);
+});
+app.delete('/api/admin/photos/:id', (req, res) => {
+  const d = db(); const p = d.photos.find(x => x.id === req.params.id);
+  if (p) { try { fs.unlinkSync(path.join(store.PHOTO_DIR, p.file)); } catch (e) {} }
+  d.photos = d.photos.filter(x => x.id !== req.params.id);
+  store.touch(); res.json({ ok: true });
+});
+
+// Backup / restore
+app.get('/api/admin/backup', (req, res) => {
+  res.setHeader('Content-Disposition', 'attachment; filename="prisma-sky-backup-' + ymd(new Date()) + '.json"');
+  res.json(db());
+});
+app.post('/api/admin/restore', (req, res) => {
+  const b = req.body;
+  if (!b || typeof b !== 'object' || !b.settings) return bad(res, 'That does not look like a Prisma Sky backup');
+  store.replaceAll(b); res.json({ ok: true });
+});
+app.post('/api/admin/reset-stars', (req, res) => {
+  db().members.forEach(m => { m.stars = 0; }); store.touch(); res.json({ ok: true });
+});
+
+app.use('/api', (req, res) => bad(res, 'Not found', 404));
+
+// Housekeeping: prune chore completions older than 60 days, once a day.
+setInterval(() => {
+  const cutoff = ymd(calendar.addDays(new Date(), -60));
+  const d = db(); let changed = false;
+  Object.keys(d.choreDone).forEach(k => { if (k.split('|')[1] < cutoff) { delete d.choreDone[k]; changed = true; } });
+  const mcut = ymd(calendar.addDays(new Date(), -120));
+  const before = d.meals.length; d.meals = d.meals.filter(m => m.date >= mcut);
+  if (changed || before !== d.meals.length) store.touch();
+}, 24 * 3600 * 1000);
+
+app.listen(PORT, () => {
+  console.log('Prisma Sky running on http://0.0.0.0:' + PORT);
+  console.log('  Dashboard:  http://<server-ip>:' + PORT + '/');
+  console.log('  Admin:      http://<server-ip>:' + PORT + '/admin');
+  if (!ADMIN_PASSWORD) console.log('  ⚠  ADMIN_PASSWORD is not set — the admin console is open to anyone on your network.');
+});
+
+

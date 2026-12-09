@@ -1,0 +1,661 @@
+/* Prisma Sky admin console */
+'use strict';
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+let DB = null;
+let section = location.hash.slice(1) || 'layout';
+
+// ---------------------------------------------------------------- api
+async function api(method, url, body) {
+  const opts = { method, headers: {} };
+  if (body instanceof FormData) opts.body = body;
+  else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  const res = await fetch(url, opts);
+  let data = null;
+  try { data = await res.json(); } catch (e) {}
+  if (res.status === 401 && url !== '/api/admin/login') { showLogin(); throw new Error('Please sign in'); }
+  if (!res.ok) throw new Error((data && data.error) || 'Error ' + res.status);
+  return data;
+}
+async function reload() { DB = await api('GET', '/api/admin/db'); }
+function toast(msg, bad) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'on' + (bad ? ' bad' : '');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = '', 2600);
+}
+async function run(fn, okMsg) {
+  try { const r = await fn(); if (okMsg) toast(okMsg); return r; }
+  catch (e) { toast(e.message, true); throw e; }
+}
+
+// ---------------------------------------------------------------- auth
+function showLogin() { $('#shell').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#login-pw').focus(); }
+$('#login-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('POST', '/api/admin/login', { password: $('#login-pw').value });
+    $('#login').classList.add('hidden'); start();
+  } catch (err) { $('#login-err').textContent = err.message; }
+});
+$('#logout').addEventListener('click', async () => { await api('POST', '/api/admin/logout'); location.reload(); });
+
+// ---------------------------------------------------------------- helpers
+const memberOpts = (blank = 'Everyone') => [['', blank]].concat((DB.members || []).map(m => [m.id, `${m.avatar || ''} ${m.name}`]));
+const memberById = id => DB.members.find(m => m.id === id);
+const avatar = m => m ? `<span class="av" style="border-color:${esc(m.color)};background:${esc(m.color)}22">${esc(m.avatar || m.name[0])}</span>` : '';
+const getPath = (o, p) => p.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
+function setPath(o, p, v) {
+  const ks = p.split('.'); let cur = o;
+  ks.slice(0, -1).forEach(k => { if (cur[k] == null || typeof cur[k] !== 'object') cur[k] = {}; cur = cur[k]; });
+  cur[ks[ks.length - 1]] = v;
+}
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dtLocal = ms => { const d = new Date(ms); return `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmtDT = ms => new Date(ms).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/* Field definitions: { k: 'path.to.key', l: 'Label', t: type, ... }
+   types: text, emoji, color, number, date, datetime, time, select, checkbox, textarea, weekdays, members, url, password */
+function fieldHtml(f, obj) {
+  if (f.show && !f.show(obj)) return '';
+  let v = getPath(obj, f.k);
+  if (v === undefined) v = f.def;
+  const id = 'f_' + f.k.replace(/\./g, '_');
+  const wide = f.wide || f.t === 'textarea' || f.t === 'members' ? ' wide' : '';
+  let input;
+  switch (f.t) {
+    case 'checkbox':
+      return `<div class="f${wide}"><label>&nbsp;</label><label class="check"><input type="checkbox" data-k="${f.k}" data-t="checkbox" ${v ? 'checked' : ''}> ${esc(f.l)}</label>${f.hint ? `<span class="hint">${f.hint}</span>` : ''}</div>`;
+    case 'select': {
+      const opts = typeof f.o === 'function' ? f.o() : f.o;
+      input = `<select id="${id}" data-k="${f.k}" data-t="${f.num ? 'number' : 'text'}">${opts.map(o => {
+        const [val, lab] = Array.isArray(o) ? o : [o, o];
+        return `<option value="${esc(val)}" ${String(val) === String(v ?? '') ? 'selected' : ''}>${esc(lab)}</option>`;
+      }).join('')}</select>`; break;
+    }
+    case 'textarea': input = `<textarea id="${id}" data-k="${f.k}" data-t="text" placeholder="${esc(f.ph || '')}">${esc(v || '')}</textarea>`; break;
+    case 'color': input = `<div class="row"><input type="color" id="${id}" data-k="${f.k}" data-t="text" value="${esc(v || '#5b7cfa')}"><input type="text" value="${esc(v || '')}" data-mirror="${id}" style="width:110px"></div>`; break;
+    case 'number': input = `<input type="number" id="${id}" data-k="${f.k}" data-t="number" value="${esc(v ?? '')}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} step="${f.step || 'any'}">`; break;
+    case 'datetime': input = `<input type="datetime-local" id="${id}" data-k="${f.k}" data-t="datetime" value="${v ? dtLocal(v) : ''}">`; break;
+    case 'weekdays':
+      input = `<div class="days">${DAYS.map((d, i) => `<label><input type="checkbox" data-k="${f.k}" data-t="weekdays" value="${i}" ${(v || []).includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div>`; break;
+    case 'members':
+      input = `<div class="days chips">${DB.members.map(m => `<label><input type="checkbox" data-k="${f.k}" data-t="members" value="${m.id}" ${(v || []).includes(m.id) ? 'checked' : ''}>${esc(m.avatar || '')} ${esc(m.name)}</label>`).join('') || '<span class="hint">Add family members first</span>'}</div>`; break;
+    default:
+      input = `<input type="${f.t === 'emoji' ? 'text' : (f.t || 'text')}" id="${id}" data-k="${f.k}" data-t="text" value="${esc(v ?? '')}" placeholder="${esc(f.ph || '')}" ${f.t === 'emoji' ? 'style="width:80px;font-size:20px" maxlength="8"' : ''}>`;
+  }
+  return `<div class="f${wide}"><label for="${id}">${esc(f.l)}</label>${input}${f.hint ? `<span class="hint">${f.hint}</span>` : ''}</div>`;
+}
+function formHtml(fields, obj) { return `<div class="form-grid">${fields.map(f => fieldHtml(f, obj)).join('')}</div>`; }
+function readForm(root, base) {
+  const out = JSON.parse(JSON.stringify(base || {}));
+  const multi = {};
+  $$('[data-k]', root).forEach(el => {
+    const k = el.dataset.k, t = el.dataset.t;
+    if (t === 'checkbox') setPath(out, k, el.checked);
+    else if (t === 'weekdays' || t === 'members') {
+      if (!multi[k]) { multi[k] = []; }
+      if (el.checked) multi[k].push(t === 'weekdays' ? Number(el.value) : el.value);
+    } else if (t === 'number') setPath(out, k, el.value === '' ? '' : Number(el.value));
+    else if (t === 'datetime') setPath(out, k, el.value ? new Date(el.value).getTime() : null);
+    else setPath(out, k, el.value);
+  });
+  Object.keys(multi).forEach(k => setPath(out, k, multi[k]));
+  return out;
+}
+function wireForm(root, fields, obj, onChange) {
+  root.addEventListener('input', e => {
+    const m = e.target.dataset.mirror;
+    if (m) { const c = $('#' + m, root); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) c.value = e.target.value; }
+    if (e.target.type === 'color') { const t = $(`[data-mirror="${e.target.id}"]`, root); if (t) t.value = e.target.value; }
+  });
+  if (fields.some(f => f.show)) {
+    root.addEventListener('change', e => {
+      // Only selects/checkboxes can toggle conditional fields; re-rendering on text
+      // changes would steal focus from the next field the user taps.
+      if (!(e.target.tagName === 'SELECT' || e.target.type === 'checkbox')) return;
+      const cur = readForm(root, obj);
+      root.querySelector('.form-grid').outerHTML = formHtml(fields, cur);
+      onChange && onChange(cur);
+    });
+  }
+}
+
+function dialog(title, bodyHtml, { onSave, onDelete, saveLabel = 'Save', wide } = {}) {
+  const bg = document.createElement('div');
+  bg.className = 'dlg-bg';
+  bg.innerHTML = `<div class="dlg" ${wide ? 'style="width:860px"' : ''}><header><h2>${esc(title)}</h2><button class="btn ghost" data-x>✕</button></header><div class="body">${bodyHtml}</div>
+    <footer>${onDelete ? '<button class="btn danger" data-del>Delete</button>' : ''}<span class="spacer"></span><button class="btn" data-x>Cancel</button>${onSave ? `<button class="btn primary" data-save>${esc(saveLabel)}</button>` : ''}</footer></div>`;
+  document.body.appendChild(bg);
+  const close = () => bg.remove();
+  bg.addEventListener('mousedown', e => { if (e.target === bg) close(); });
+  $$('[data-x]', bg).forEach(b => b.onclick = close);
+  if (onSave) $('[data-save]', bg).onclick = async () => { try { if (await onSave($('.body', bg)) !== false) close(); } catch (e) {} };
+  if (onDelete) $('[data-del]', bg).onclick = async () => { if (confirm('Delete this? This cannot be undone.')) { await onDelete(); close(); } };
+  const first = $('input[type=text],textarea', bg); if (first) first.focus();
+  return bg;
+}
+
+// ---------------------------------------------------------------- collection definitions
+const COLS = {
+  members: {
+    title: 'Family', icon: '👨‍👩‍👧‍👦', single: 'family member',
+    lead: 'Profiles color-code calendar events and own chores, stars and rewards.',
+    fields: [
+      { k: 'name', l: 'Name' }, { k: 'avatar', l: 'Avatar (emoji)', t: 'emoji', def: '🙂' },
+      { k: 'color', l: 'Color', t: 'color', def: '#5b7cfa' }, { k: 'birthday', l: 'Birthday', t: 'date', hint: 'Shows on the calendar every year' },
+      { k: 'stars', l: 'Stars', t: 'number', def: 0, min: 0 }
+    ],
+    cols: [['', m => avatar(m)], ['Name', m => esc(m.name)], ['Color', m => `<span class="dot" style="background:${esc(m.color)}"></span>${esc(m.color)}`], ['Birthday', m => esc(m.birthday || '—')], ['Stars', m => '⭐ ' + (m.stars || 0)]],
+    reorder: true
+  },
+  calendars: {
+    title: 'Calendars', icon: '🔗', single: 'calendar',
+    lead: 'Subscribe to any iCal / ICS feed: Google Calendar ("Secret address in iCal format"), iCloud (public calendar link), Outlook ("Publish calendar" → ICS link), school & sports calendars. Events sync every few minutes. Events you create on the tablet are stored locally in Prisma Sky.',
+    fields: [
+      { k: 'name', l: 'Name', ph: 'Mom’s work' },
+      { k: 'url', l: 'ICS / webcal URL', wide: true, ph: 'https://calendar.google.com/calendar/ical/…/basic.ics' },
+      { k: 'memberId', l: 'Belongs to', t: 'select', o: () => memberOpts('Whole family') },
+      { k: 'color', l: 'Color (overrides member color)', t: 'color', def: '#5b7cfa' },
+      { k: 'enabled', l: 'Enabled', t: 'checkbox', def: true }
+    ],
+    cols: [['', c => `<span class="dot" style="background:${esc(c.color)}"></span>`], ['Name', c => esc(c.name)], ['Member', c => { const m = memberById(c.memberId); return m ? avatar(m) + ' ' + esc(m.name) : 'Family'; }],
+      ['Status', c => { const s = (DB.calendarStatus || []).find(x => x.id === c.id); if (c.enabled === false) return '<span class="tag">Disabled</span>'; if (!s || !s.fetchedAt) return '<span class="tag">Pending</span>'; return s.error ? `<span class="tag err" title="${esc(s.error)}">Error: ${esc(s.error.slice(0, 40))}</span>` : `<span class="tag ok">${s.count} events</span>`; }]],
+    extraButtons: '<button class="btn" id="cal-refresh">↻ Refresh all now</button>',
+    dialogExtra: '<div class="row" style="margin-top:12px"><button class="btn small" id="cal-test" type="button">Test URL</button><span id="cal-test-res" class="hint"></span></div>'
+  },
+  events: {
+    title: 'Events', icon: '📆', single: 'event',
+    lead: 'Family events stored in Prisma Sky (also creatable from the tablet). Subscribed calendars are read-only and not listed here.',
+    fields: [
+      { k: 'title', l: 'Title', wide: true },
+      { k: 'allDay', l: 'All-day event', t: 'checkbox', def: false },
+      { k: 'startDate', l: 'Start date', t: 'date', show: o => o.allDay }, { k: 'endDate', l: 'End date', t: 'date', show: o => o.allDay },
+      { k: 'start', l: 'Starts', t: 'datetime', show: o => !o.allDay }, { k: 'end', l: 'Ends', t: 'datetime', show: o => !o.allDay },
+      { k: 'repeat', l: 'Repeat', t: 'select', def: 'none', o: [['none', 'Does not repeat'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly'], ['yearly', 'Yearly']] },
+      { k: 'repeatUntil', l: 'Repeat until', t: 'date', show: o => o.repeat && o.repeat !== 'none' },
+      { k: 'memberIds', l: 'Who', t: 'members' },
+      { k: 'location', l: 'Location' }, { k: 'color', l: 'Color (optional)', t: 'text', ph: '#ff8800' },
+      { k: 'notes', l: 'Notes', t: 'textarea' }
+    ],
+    sort: (a, b) => (a.start || Date.parse(a.startDate)) - (b.start || Date.parse(b.startDate)),
+    cols: [['When', e => e.allDay ? esc(e.startDate + (e.endDate && e.endDate !== e.startDate ? ' → ' + e.endDate : '')) : esc(fmtDT(e.start))], ['Title', e => esc(e.title)],
+      ['Repeat', e => e.repeat && e.repeat !== 'none' ? `<span class="tag">${esc(e.repeat)}</span>` : ''], ['Who', e => (e.memberIds || []).map(id => avatar(memberById(id))).join('')]],
+    newDefaults: () => { const s = new Date(); s.setMinutes(0, 0, 0); s.setHours(s.getHours() + 1); return { allDay: false, start: s.getTime(), end: s.getTime() + 3600000, startDate: ymd(s), endDate: ymd(s), repeat: 'none', memberIds: [] }; }
+  },
+  chores: {
+    title: 'Chores & Routines', icon: '✅', single: 'chore',
+    lead: 'Chores appear on each person’s chore chart. Completing them earns stars, which can be spent on rewards. Use “time of day” to build morning / evening routines.',
+    fields: [
+      { k: 'title', l: 'Chore' }, { k: 'icon', l: 'Icon (emoji)', t: 'emoji' },
+      { k: 'memberId', l: 'Assigned to', t: 'select', o: () => memberOpts('— choose —') },
+      { k: 'stars', l: 'Stars earned', t: 'number', def: 1, min: 0 },
+      { k: 'timeOfDay', l: 'Time of day', t: 'select', def: 'anytime', o: [['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening'], ['anytime', 'Anytime']] },
+      { k: 'repeat.type', l: 'Repeats', t: 'select', def: 'daily', o: [['daily', 'Every day'], ['weekly', 'On certain weekdays'], ['monthly', 'Monthly'], ['once', 'Once']] },
+      { k: 'repeat.days', l: 'Weekdays', t: 'weekdays', show: o => getPath(o, 'repeat.type') === 'weekly', wide: true },
+      { k: 'repeat.dayOfMonth', l: 'Day of month', t: 'number', min: 1, max: 31, def: 1, show: o => getPath(o, 'repeat.type') === 'monthly' },
+      { k: 'repeat.date', l: 'Date', t: 'date', show: o => getPath(o, 'repeat.type') === 'once' }
+    ],
+    cols: [['', c => `<span style="font-size:20px">${esc(c.icon || '•')}</span>`], ['Chore', c => esc(c.title)], ['Who', c => { const m = memberById(c.memberId); return m ? avatar(m) + ' ' + esc(m.name) : '—'; }],
+      ['Schedule', c => { const r = c.repeat || {}; return esc(r.type === 'weekly' ? (r.days || []).map(d => DAYS[d]).join(', ') : r.type === 'once' ? 'Once · ' + (r.date || '') : r.type === 'monthly' ? 'Monthly on ' + (r.dayOfMonth || 1) : 'Daily'); }],
+      ['When', c => esc(c.timeOfDay || 'anytime')], ['Stars', c => '⭐ ' + (c.stars || 0)]],
+    reorder: true,
+    newDefaults: () => ({ repeat: { type: 'daily', days: [] }, stars: 1, timeOfDay: 'anytime' })
+  },
+  rewards: {
+    title: 'Rewards', icon: '🎁', single: 'reward',
+    lead: 'Kids redeem stars for rewards on the tablet. Set a Parent PIN under Settings to require approval.',
+    fields: [{ k: 'title', l: 'Reward' }, { k: 'icon', l: 'Icon (emoji)', t: 'emoji', def: '🎁' }, { k: 'cost', l: 'Cost (stars)', t: 'number', def: 10, min: 0 }, { k: 'memberId', l: 'Only for', t: 'select', o: () => memberOpts('Anyone') }],
+    cols: [['', r => `<span style="font-size:20px">${esc(r.icon)}</span>`], ['Reward', r => esc(r.title)], ['Cost', r => '⭐ ' + r.cost], ['For', r => { const m = memberById(r.memberId); return m ? esc(m.name) : 'Anyone'; }]],
+    reorder: true
+  },
+  meals: {
+    title: 'Meal Plan', icon: '🍽️', single: 'meal',
+    lead: 'Plan meals here or on the tablet. Meal slots (breakfast, lunch…) are configured under Settings.',
+    fields: [{ k: 'date', l: 'Date', t: 'date' }, { k: 'slot', l: 'Meal', t: 'select', o: () => DB.settings.mealSlots }, { k: 'title', l: 'Dish' },
+      { k: 'recipeId', l: 'Recipe', t: 'select', o: () => [['', '—']].concat(DB.recipes.map(r => [r.id, r.title])) }, { k: 'notes', l: 'Notes', t: 'textarea' }],
+    sort: (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : DB.settings.mealSlots.indexOf(a.slot) - DB.settings.mealSlots.indexOf(b.slot),
+    filterRows: rows => rows.filter(m => m.date >= ymd(new Date(Date.now() - 7 * 864e5))),
+    cols: [['Date', m => esc(new Date(m.date + 'T12:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))], ['Meal', m => esc(m.slot)], ['Dish', m => esc(m.title)]],
+    newDefaults: () => ({ date: ymd(new Date()), slot: 'Dinner' })
+  },
+  recipes: {
+    title: 'Recipe Box', icon: '📖', single: 'recipe',
+    lead: 'Saved recipes can be picked quickly when planning meals on the tablet.',
+    fields: [{ k: 'title', l: 'Recipe' }, { k: 'icon', l: 'Icon', t: 'emoji', def: '🍲' }, { k: 'url', l: 'Link', t: 'url', wide: true }, { k: 'ingredients', l: 'Ingredients (one per line)', t: 'textarea' }, { k: 'notes', l: 'Instructions / notes', t: 'textarea' }],
+    cols: [['', r => esc(r.icon)], ['Recipe', r => esc(r.title)], ['Link', r => r.url ? `<a href="${esc(r.url)}" target="_blank">open ↗</a>` : '']],
+    rowActions: r => r.ingredients ? `<button class="btn small" data-groc="${r.id}">🛒 Add ingredients to list</button>` : ''
+  },
+  lists: {
+    title: 'Lists', icon: '📝', single: 'list',
+    lead: 'Grocery, to-do, packing lists — anything. Items are added and checked off on the tablet; you can also manage them here.',
+    fields: [{ k: 'name', l: 'Name' }, { k: 'icon', l: 'Icon', t: 'emoji', def: '📝' }, { k: 'color', l: 'Color', t: 'color', def: '#2a9d8f' }],
+    cols: [['', l => esc(l.icon)], ['List', l => esc(l.name)], ['Items', l => `${l.items.filter(i => !i.done).length} open · ${l.items.filter(i => i.done).length} done`]],
+    reorder: true,
+    rowActions: l => `<button class="btn small" data-items="${l.id}">Items</button>`
+  },
+  countdowns: {
+    title: 'Countdowns', icon: '⏳', single: 'countdown',
+    fields: [{ k: 'title', l: 'Title' }, { k: 'date', l: 'Date', t: 'date' }, { k: 'icon', l: 'Icon', t: 'emoji', def: '🎉' }],
+    sort: (a, b) => a.date < b.date ? -1 : 1,
+    cols: [['', c => esc(c.icon)], ['Title', c => esc(c.title)], ['Date', c => esc(c.date)], ['Days left', c => Math.round((new Date(c.date + 'T00:00') - new Date(ymd(new Date()) + 'T00:00')) / 864e5)]]
+  },
+  notes: {
+    title: 'Message Board', icon: '💬', single: 'message',
+    fields: [{ k: 'text', l: 'Message', t: 'textarea' }, { k: 'memberId', l: 'From', t: 'select', o: () => memberOpts('—') }],
+    cols: [['Message', n => esc(n.text)], ['From', n => { const m = memberById(n.memberId); return m ? avatar(m) : ''; }], ['Posted', n => n.at ? esc(fmtDT(n.at)) : '']],
+    newDefaults: () => ({ at: Date.now() })
+  }
+};
+
+// ---------------------------------------------------------------- menu
+const MENU = [
+  ['Dashboard'], ['layout', '🧩', 'Home layout'], ['appearance', '🎨', 'Appearance'], ['tabs', '🗂️', 'Navigation tabs'],
+  ['Family'], ['members'], ['calendars'], ['events'], ['chores'], ['rewards'],
+  ['Home'], ['meals'], ['recipes'], ['lists'], ['countdowns'], ['notes'], ['photos', '🖼️', 'Photos'],
+  ['System'], ['settings', '⚙️', 'Settings'], ['sleep', '🌙', 'Sleep & screensaver'], ['backup', '💾', 'Backup & restore'], ['setup', '📱', 'iPad setup']
+];
+function renderMenu() {
+  $('#menu').innerHTML = MENU.map(m => {
+    if (m.length === 1 && !COLS[m[0]]) return `<div class="grp">${m[0]}</div>`;
+    const [id, ic, lab] = COLS[m[0]] ? [m[0], COLS[m[0]].icon, COLS[m[0]].title] : m;
+    return `<a href="#${id}" class="${section === id ? 'on' : ''}"><span class="ic">${ic}</span>${esc(lab)}</a>`;
+  }).join('');
+}
+window.addEventListener('hashchange', () => { section = location.hash.slice(1) || 'layout'; render(); });
+
+function render() {
+  renderMenu();
+  const c = $('#content');
+  if (COLS[section]) return renderCollection(section, c);
+  const fn = SECTIONS[section] || SECTIONS.layout;
+  fn(c);
+}
+
+// ---------------------------------------------------------------- generic collection page
+function renderCollection(col, c) {
+  const def = COLS[col];
+  let rows = DB[col].slice();
+  if (def.filterRows) rows = def.filterRows(rows);
+  if (def.sort) rows.sort(def.sort);
+  c.innerHTML = `<div class="row"><h1>${def.icon} ${esc(def.title)}</h1><span class="spacer"></span>${def.extraButtons || ''}<button class="btn primary" id="add">＋ Add ${esc(def.single)}</button></div>
+    ${def.lead ? `<p class="lead">${def.lead}</p>` : '<p></p>'}
+    ${rows.length ? `<table class="items"><thead><tr>${def.cols.map(x => `<th>${x[0]}</th>`).join('')}<th></th></tr></thead><tbody>
+      ${rows.map((r, i) => `<tr data-id="${r.id}">${def.cols.map(x => `<td>${x[1](r)}</td>`).join('')}<td class="act">${def.rowActions ? def.rowActions(r) : ''}
+        ${def.reorder ? `<button class="btn small ghost" data-up="${r.id}" ${i === 0 ? 'disabled' : ''}>↑</button><button class="btn small ghost" data-down="${r.id}" ${i === rows.length - 1 ? 'disabled' : ''}>↓</button>` : ''}
+        <button class="btn small" data-edit="${r.id}">Edit</button></td></tr>`).join('')}</tbody></table>`
+      : `<div class="panel empty">Nothing here yet. Click “Add ${esc(def.single)}”.</div>`}`;
+  $('#add').onclick = () => editItem(col, null);
+  $$('[data-edit]', c).forEach(b => b.onclick = () => editItem(col, DB[col].find(x => x.id === b.dataset.edit)));
+  $$('[data-up],[data-down]', c).forEach(b => b.onclick = async () => {
+    const id = b.dataset.up || b.dataset.down, ids = DB[col].map(x => x.id), i = ids.indexOf(id), j = i + (b.dataset.up ? -1 : 1);
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    await run(() => api('POST', '/api/admin/reorder/' + col, { ids })); await reload(); render();
+  });
+  if (col === 'calendars') $('#cal-refresh').onclick = async () => { await run(() => api('POST', '/api/admin/calendar-refresh'), 'Calendars refreshed'); await reload(); render(); };
+  if (col === 'lists') $$('[data-items]', c).forEach(b => b.onclick = () => editListItems(b.dataset.items));
+  if (col === 'recipes') $$('[data-groc]', c).forEach(b => b.onclick = () => addIngredients(b.dataset.groc));
+}
+
+function editItem(col, item) {
+  const def = COLS[col];
+  const obj = item ? JSON.parse(JSON.stringify(item)) : Object.assign({}, def.newDefaults ? def.newDefaults() : {});
+  if (!item) def.fields.forEach(f => { if (f.def !== undefined && getPath(obj, f.k) === undefined) setPath(obj, f.k, f.def); });
+  const dlg = dialog((item ? 'Edit ' : 'New ') + def.single, `<div class="formroot">${formHtml(def.fields, obj)}</div>${def.dialogExtra || ''}`, {
+    onSave: async body => {
+      const data = readForm($('.formroot', body), obj);
+      if (col === 'events' && !data.allDay && !data.start) { toast('Pick a start time', true); return false; }
+      if (col === 'chores' && !data.memberId) { toast('Choose who the chore is for', true); return false; }
+      if (col === 'chores' && data.repeat && data.repeat.type === 'weekly' && !(data.repeat.days || []).length) { toast('Pick at least one weekday', true); return false; }
+      await run(() => item ? api('PUT', `/api/admin/${col}/${item.id}`, data) : api('POST', `/api/admin/${col}`, data), 'Saved');
+      await reload(); render();
+    },
+    onDelete: item ? async () => { await run(() => api('DELETE', `/api/admin/${col}/${item.id}`), 'Deleted'); await reload(); render(); } : null
+  });
+  const root = $('.formroot', dlg);
+  wireForm(root, def.fields, obj, cur => Object.assign(obj, cur));
+  if (col === 'calendars') {
+    $('#cal-test', dlg).onclick = async () => {
+      const url = $('[data-k=url]', dlg).value; $('#cal-test-res').textContent = 'Testing…';
+      try { const r = await api('POST', '/api/admin/calendar-test', { url }); $('#cal-test-res').textContent = `✅ Found ${r.events} events${r.name ? ' in “' + r.name + '”' : ''}`; const n = $('[data-k=name]', dlg); if (r.name && !n.value) n.value = r.name; }
+      catch (e) { $('#cal-test-res').textContent = '❌ ' + e.message; }
+    };
+  }
+}
+
+function editListItems(listId) {
+  const l = DB.lists.find(x => x.id === listId);
+  const body = () => `<div id="li-rows">${l.items.map(i => `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><label class="check" style="flex:1"><input type="checkbox" data-done="${i.id}" ${i.done ? 'checked' : ''}> ${esc(i.text)}</label><button class="btn small ghost danger" data-rm="${i.id}">✕</button></div>`).join('') || '<div class="empty">Empty list</div>'}</div>
+    <div class="f" style="margin-top:14px"><label>Add items (one per line)</label><textarea id="li-new"></textarea></div>`;
+  const dlg = dialog(`${l.icon || ''} ${l.name}`, body(), {
+    saveLabel: 'Add items',
+    onSave: async () => {
+      const lines = $('#li-new').value.split('\n').map(s => s.trim()).filter(Boolean);
+      for (const t of lines) await api('POST', `/api/lists/${l.id}/items`, { text: t });
+      if (lines.length) toast(`Added ${lines.length} item(s)`);
+      await reload(); render();
+    }
+  });
+  dlg.addEventListener('click', async e => {
+    const rm = e.target.dataset.rm;
+    if (rm) { await api('DELETE', `/api/lists/${l.id}/items/${rm}`); l.items = l.items.filter(i => i.id !== rm); e.target.closest('.row').remove(); }
+  });
+  dlg.addEventListener('change', async e => {
+    const d = e.target.dataset.done;
+    if (d) await api('PATCH', `/api/lists/${l.id}/items/${d}`, { done: e.target.checked });
+  });
+}
+async function addIngredients(recipeId) {
+  const r = DB.recipes.find(x => x.id === recipeId);
+  if (!DB.lists.length) return toast('Create a list first', true);
+  const opts = DB.lists.map(l => `<option value="${l.id}">${esc(l.icon + ' ' + l.name)}</option>`).join('');
+  dialog('Add ingredients to a list', `<div class="f"><label>List</label><select id="g-list">${opts}</select></div><div class="f" style="margin-top:12px"><label>Ingredients</label><textarea id="g-items">${esc(r.ingredients)}</textarea></div>`, {
+    saveLabel: 'Add', onSave: async () => {
+      const lid = $('#g-list').value, lines = $('#g-items').value.split('\n').map(s => s.trim()).filter(Boolean);
+      for (const t of lines) await api('POST', `/api/lists/${lid}/items`, { text: t });
+      toast(`Added ${lines.length} item(s)`); await reload();
+    }
+  });
+}
+
+// ---------------------------------------------------------------- settings save helper
+async function saveSettings(patch, msg = 'Saved') {
+  await run(() => api('PUT', '/api/admin/settings', patch), msg);
+  await reload();
+}
+function settingsPage(c, title, lead, fields, keyMap) {
+  const obj = JSON.parse(JSON.stringify(DB.settings));
+  c.innerHTML = `<h1>${title}</h1><p class="lead">${lead}</p><div class="panel formroot">${formHtml(fields, obj)}</div><button class="btn primary" id="save">Save changes</button>`;
+  wireForm($('.formroot', c), fields, obj, cur => Object.assign(obj, cur));
+  $('#save').onclick = async () => {
+    const data = readForm($('.formroot', c), obj);
+    const patch = {};
+    keyMap.forEach(k => { patch[k] = data[k]; });
+    await saveSettings(patch); render();
+  };
+}
+
+// ---------------------------------------------------------------- widget catalog
+const WIDGETS = {
+  clock: { icon: '🕒', name: 'Clock', size: [4, 2], fields: [{ k: 'showDate', l: 'Show date', t: 'checkbox', def: true }, { k: 'greeting', l: 'Show greeting', t: 'checkbox', def: true }, { k: 'name', l: 'Greeting name', ph: 'Smith family' }, { k: 'size', l: 'Size multiplier', t: 'number', def: 1, step: 0.1, min: 0.3, max: 3 }] },
+  weather: { icon: '⛅', name: 'Weather', size: [4, 2], fields: [{ k: 'days', l: 'Forecast days', t: 'number', def: 4, min: 0, max: 6 }, { k: 'showLocation', l: 'Show location name', t: 'checkbox', def: true }] },
+  agenda: { icon: '🗓️', name: 'Agenda', size: [4, 5], fields: [{ k: 'title', l: 'Title', def: 'Coming Up' }, { k: 'days', l: 'Days to show', t: 'number', def: 3, min: 1, max: 30 }, { k: 'memberId', l: 'Only for', t: 'select', o: () => memberOpts('Everyone') }, { k: 'hidePast', l: 'Hide finished events', t: 'checkbox', def: true }] },
+  minical: { icon: '📅', name: 'Month calendar', size: [4, 4], fields: [{ k: 'title', l: 'Title (blank = month name)' }] },
+  chores: { icon: '✅', name: 'Chores', size: [4, 4], fields: [{ k: 'title', l: 'Title', def: "Today's Chores" }, { k: 'memberId', l: 'Only for', t: 'select', o: () => memberOpts('Everyone') }] },
+  meals: { icon: '🍽️', name: "Today's meals", size: [3, 3], fields: [{ k: 'title', l: 'Title', def: "Today's Meals" }, { k: 'hideEmpty', l: 'Hide empty meal slots', t: 'checkbox', def: true }] },
+  list: { icon: '🛒', name: 'List', size: [3, 3], fields: [{ k: 'listId', l: 'List', t: 'select', o: () => DB.lists.map(l => [l.id, l.icon + ' ' + l.name]) }, { k: 'max', l: 'Max items', t: 'number', def: 8, min: 1 }, { k: 'showDone', l: 'Show checked items', t: 'checkbox', def: false }] },
+  countdowns: { icon: '⏳', name: 'Countdowns', size: [4, 2], fields: [{ k: 'title', l: 'Title', def: 'Countdowns' }, { k: 'max', l: 'Max shown', t: 'number', def: 3, min: 1 }] },
+  photos: { icon: '🖼️', name: 'Photo frame', size: [4, 3], fields: [{ k: 'intervalSeconds', l: 'Seconds per photo', t: 'number', def: 10, min: 3 }, { k: 'fit', l: 'Fit', t: 'select', def: 'cover', o: [['cover', 'Fill (crop)'], ['contain', 'Fit (no crop)']] }, { k: 'captions', l: 'Show captions', t: 'checkbox', def: true }] },
+  notes: { icon: '💬', name: 'Message board', size: [4, 3], fields: [{ k: 'title', l: 'Title', def: 'Message Board' }] },
+  stars: { icon: '⭐', name: 'Star chart', size: [3, 3], fields: [{ k: 'title', l: 'Title', def: 'Stars' }] },
+  members: { icon: '👨‍👩‍👧', name: 'Family', size: [4, 2], fields: [] },
+  text: { icon: '🔤', name: 'Text / note', size: [3, 2], fields: [{ k: 'title', l: 'Heading' }, { k: 'text', l: 'Text', t: 'textarea', ph: 'Wi-Fi: HomeNet / pw: …' }, { k: 'size', l: 'Text size (rem)', t: 'number', def: 1.1, step: 0.1 }, { k: 'align', l: 'Align', t: 'select', def: 'left', o: ['left', 'center', 'right'] }] },
+  iframe: { icon: '🌐', name: 'Web embed', size: [4, 4], fields: [{ k: 'url', l: 'URL', wide: true, ph: 'http://homeassistant.local:8123/…' }, { k: 'scroll', l: 'Allow scrolling', t: 'checkbox', def: false }], hint: 'The site must allow being embedded (no X-Frame-Options: DENY).' }
+};
+
+// ---------------------------------------------------------------- sections
+const SECTIONS = {};
+
+SECTIONS.layout = c => {
+  const L = JSON.parse(JSON.stringify(DB.settings.layout));
+  let sel = null;
+  c.innerHTML = `<div class="row"><h1>🧩 Home layout</h1><span class="spacer"></span>
+    <button class="btn" id="le-reset">Reset to default</button><button class="btn primary" id="le-save">Save layout</button></div>
+    <p class="lead">Drag widgets to move them, drag the corner to resize. Widgets snap to a ${L.columns}×${L.rows} grid shaped like a landscape iPad. In portrait, widgets stack automatically.</p>
+    <div class="le"><div class="le-canvas-wrap"><div class="le-canvas" id="canvas"></div>
+      <div class="row" style="margin-top:12px"><label>Columns <input type="number" id="le-cols" value="${L.columns}" min="4" max="24" style="width:70px"></label>
+      <label>Rows <input type="number" id="le-rows" value="${L.rows}" min="4" max="16" style="width:70px"></label>
+      <label>Gap (px) <input type="number" id="le-gap" value="${L.gap}" min="0" max="40" style="width:70px"></label></div></div>
+    <div class="le-side"><div class="panel"><h2>Add a widget</h2><div class="palette">${Object.entries(WIDGETS).map(([k, w]) => `<button class="btn small" data-add="${k}">${w.icon} ${esc(w.name)}</button>`).join('')}</div></div>
+      <div class="panel" id="le-props"></div></div></div>`;
+  const canvas = $('#canvas');
+
+  function draw() { drawCanvas(); props(); }
+  function drawCanvas() {
+    let h = '';
+    for (let i = 1; i < L.columns; i++) h += `<div class="gl" style="left:${i / L.columns * 100}%;top:0;bottom:0;width:1px"></div>`;
+    for (let i = 1; i < L.rows; i++) h += `<div class="gl" style="top:${i / L.rows * 100}%;left:0;right:0;height:1px"></div>`;
+    L.widgets.forEach(w => {
+      const d = WIDGETS[w.type] || { icon: '?', name: w.type };
+      const label = (w.options && (w.options.title || (w.type === 'list' && (DB.lists.find(l => l.id === w.options.listId) || {}).name))) || d.name;
+      h += `<div class="le-w${sel === w.id ? ' sel' : ''}" data-id="${w.id}" style="left:calc(${w.x / L.columns * 100}% + 3px);top:calc(${w.y / L.rows * 100}% + 3px);width:calc(${w.w / L.columns * 100}% - 6px);height:calc(${w.h / L.rows * 100}% - 6px)">
+        <div class="ic">${d.icon}</div><div class="nm">${esc(label)}</div><div class="sz">${w.w}×${w.h}</div><div class="rs" data-rs></div></div>`;
+    });
+    canvas.innerHTML = h;
+  }
+  function props() {
+    const w = L.widgets.find(x => x.id === sel), p = $('#le-props');
+    if (!w) { p.innerHTML = '<h2>Widget settings</h2><p class="hint" style="color:var(--muted)">Select a widget on the canvas to edit it.</p>'; return; }
+    const d = WIDGETS[w.type];
+    const fields = [{ k: 'x', l: 'Column', t: 'number', min: 0 }, { k: 'y', l: 'Row', t: 'number', min: 0 }, { k: 'w', l: 'Width', t: 'number', min: 1 }, { k: 'h', l: 'Height', t: 'number', min: 1 }]
+      .concat(d.fields.map(f => Object.assign({}, f, { k: 'options.' + f.k })));
+    p.innerHTML = `<div class="row"><h2 style="margin:0">${d.icon} ${esc(d.name)}</h2><span class="spacer"></span><button class="btn small danger" id="le-del">Remove</button></div>
+      ${d.hint ? `<p class="hint" style="color:var(--muted)">${d.hint}</p>` : ''}<div class="formroot" style="margin-top:12px">${formHtml(fields, w)}</div>`;
+    const root = $('.formroot', p);
+    const apply = () => {
+      const data = readForm(root, w);
+      Object.assign(w, data); clamp(w);
+      drawCanvas();
+    };
+    root.addEventListener('input', apply); root.addEventListener('change', apply);
+    $('#le-del').onclick = () => { L.widgets = L.widgets.filter(x => x.id !== sel); sel = null; draw(); };
+  }
+  function clamp(w) {
+    w.w = Math.max(1, Math.min(L.columns, Math.round(w.w))); w.h = Math.max(1, Math.min(L.rows, Math.round(w.h)));
+    w.x = Math.max(0, Math.min(L.columns - w.w, Math.round(w.x))); w.y = Math.max(0, Math.min(L.rows - w.h, Math.round(w.y)));
+  }
+  // drag & resize with pointer events
+  let drag = null;
+  canvas.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.le-w'); if (!el) { sel = null; draw(); return; }
+    const w = L.widgets.find(x => x.id === el.dataset.id);
+    if (sel !== w.id) { sel = w.id; draw(); }
+    const r = canvas.getBoundingClientRect();
+    drag = { w, mode: e.target.dataset.rs !== undefined ? 'resize' : 'move', sx: e.clientX, sy: e.clientY, ox: w.x, oy: w.y, ow: w.w, oh: w.h, cw: r.width / L.columns, ch: r.height / L.rows };
+    canvas.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = Math.round((e.clientX - drag.sx) / drag.cw), dy = Math.round((e.clientY - drag.sy) / drag.ch), w = drag.w;
+    if (drag.mode === 'move') { w.x = drag.ox + dx; w.y = drag.oy + dy; } else { w.w = drag.ow + dx; w.h = drag.oh + dy; }
+    clamp(w);
+    const el = $(`.le-w[data-id="${w.id}"]`, canvas);
+    el.style.left = `calc(${w.x / L.columns * 100}% + 3px)`; el.style.top = `calc(${w.y / L.rows * 100}% + 3px)`;
+    el.style.width = `calc(${w.w / L.columns * 100}% - 6px)`; el.style.height = `calc(${w.h / L.rows * 100}% - 6px)`;
+    $('.sz', el).textContent = `${w.w}×${w.h}`; el.classList.add('dragging');
+  });
+  const end = () => { if (drag) { drag = null; draw(); } };
+  canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+
+  $$('[data-add]', c).forEach(b => b.onclick = () => {
+    const t = b.dataset.add, d = WIDGETS[t];
+    const w = { id: 'w' + Math.random().toString(36).slice(2, 8), type: t, x: 0, y: 0, w: d.size[0], h: d.size[1], options: {} };
+    d.fields.forEach(f => { if (f.def !== undefined) w.options[f.k] = f.def; });
+    if (t === 'list' && DB.lists[0]) w.options.listId = DB.lists[0].id;
+    // find first free spot
+    const occ = (x, y) => L.widgets.some(o => x < o.x + o.w && x + w.w > o.x && y < o.y + o.h && y + w.h > o.y);
+    let found = false;
+    outer: for (let y = 0; y <= L.rows - w.h; y++) for (let x = 0; x <= L.columns - w.w; x++) if (!occ(x, y)) { w.x = x; w.y = y; found = true; break outer; }
+    if (!found) toast('No free space for that size — it was placed on top. Shrink or move widgets to make room.', true);
+    L.widgets.push(w); sel = w.id; draw();
+  });
+  ['cols', 'rows', 'gap'].forEach(k => $('#le-' + k).onchange = e => {
+    const v = Number(e.target.value);
+    if (k === 'cols') L.columns = v; else if (k === 'rows') L.rows = v; else L.gap = v;
+    L.widgets.forEach(clamp); draw();
+  });
+  $('#le-save').onclick = async () => { await saveSettings({ layout: L }, 'Layout saved — the iPad updates within a few seconds'); };
+  $('#le-reset').onclick = async () => { if (!confirm('Reset the home layout to the default?')) return; await run(() => api('POST', '/api/admin/settings/reset-layout')); await reload(); render(); };
+  draw();
+};
+
+SECTIONS.appearance = c => {
+  const photoOpts = () => [['', 'None']].concat(DB.photos.map(p => [p.id, p.original || p.file]));
+  settingsPage(c, '🎨 Appearance', 'Colors, fonts and sizing for the tablet. “Auto” switches to dark mode during the sleep schedule.', [
+    { k: 'title', l: 'Dashboard name' },
+    { k: 'theme.mode', l: 'Theme', t: 'select', o: [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto (dark at night)']] },
+    { k: 'theme.accent', l: 'Accent color', t: 'color' },
+    { k: 'theme.background', l: 'Background color', t: 'color' },
+    { k: 'theme.surface', l: 'Card color', t: 'color' },
+    { k: 'theme.text', l: 'Text color', t: 'color' },
+    { k: 'theme.backgroundImage', l: 'Background photo', t: 'select', o: photoOpts },
+    { k: 'theme.font', l: 'Font', t: 'select', o: [['system', 'System (San Francisco)'], ['rounded', 'Rounded'], ['serif', 'Serif'], ['mono', 'Monospace']] },
+    { k: 'theme.fontScale', l: 'Text size', t: 'number', step: 0.05, min: 0.6, max: 1.8, hint: '1 = default. Increase for viewing from across the room.' },
+    { k: 'theme.radius', l: 'Corner roundness (px)', t: 'number', min: 0, max: 40 }
+  ], ['title', 'theme']);
+  c.insertAdjacentHTML('beforeend', `<h2 style="margin-top:30px">Presets</h2><div class="row">${[
+    ['Warm linen', { accent: '#5b7cfa', background: '#f6f4ef', surface: '#ffffff', text: '#22223b' }],
+    ['Sage', { accent: '#2f855a', background: '#eef3ec', surface: '#ffffff', text: '#1f2d24' }],
+    ['Blush', { accent: '#d6457a', background: '#fbf1f2', surface: '#ffffff', text: '#3a2230' }],
+    ['Ocean', { accent: '#0077b6', background: '#eaf4fa', surface: '#ffffff', text: '#0b2638' }],
+    ['Sunshine', { accent: '#f29e05', background: '#fff8e6', surface: '#ffffff', text: '#3a2c05' }],
+    ['Midnight', { accent: '#8b9cff', background: '#12141c', surface: '#1f2230', text: '#eceef6', mode: 'dark' }]
+  ].map(([n, t]) => `<button class="btn" data-preset='${JSON.stringify(t)}'><span class="dot" style="background:${t.background};border:2px solid ${t.accent}"></span>${n}</button>`).join('')}</div>
+  <h2 style="margin-top:30px">Live preview</h2><iframe class="preview-frame" src="/" style="max-width:900px"></iframe>`);
+  $$('[data-preset]', c).forEach(b => b.onclick = async () => {
+    const t = JSON.parse(b.dataset.preset);
+    await saveSettings({ theme: Object.assign({ mode: 'light' }, t) }, 'Theme applied'); render();
+  });
+};
+
+SECTIONS.tabs = c => {
+  const tabs = JSON.parse(JSON.stringify(DB.settings.tabs));
+  const draw = () => {
+    c.innerHTML = `<h1>🗂️ Navigation tabs</h1><p class="lead">Choose which screens appear in the tablet’s side bar, their order, names and icons. The first enabled tab is the start screen.</p>
+      <div class="panel tabs-list">${tabs.map((t, i) => `<div class="tab-row"><input type="checkbox" data-en="${i}" ${t.enabled !== false ? 'checked' : ''}>
+        <input type="text" data-ic="${i}" value="${esc(t.icon)}" style="width:60px;font-size:18px"><input type="text" data-lb="${i}" value="${esc(t.label)}" style="width:200px">
+        <span class="tag">${t.id}</span><span class="spacer"></span>
+        <button class="btn small ghost" data-mv="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''}>↑</button><button class="btn small ghost" data-mv="${i}" data-d="1" ${i === tabs.length - 1 ? 'disabled' : ''}>↓</button></div>`).join('')}</div>
+      <h2>Tablet permissions</h2><div class="panel formroot">${formHtml([
+        { k: 'tabletEditing.events', l: 'Add / edit events on tablet', t: 'checkbox' },
+        { k: 'tabletEditing.chores', l: 'Check off & add chores', t: 'checkbox' },
+        { k: 'tabletEditing.meals', l: 'Plan meals', t: 'checkbox' },
+        { k: 'tabletEditing.lists', l: 'Edit lists', t: 'checkbox' },
+        { k: 'tabletEditing.notes', l: 'Post messages', t: 'checkbox' }], DB.settings)}</div>
+      <button class="btn primary" id="save">Save</button>`;
+    $$('[data-mv]', c).forEach(b => b.onclick = () => { sync(); const i = +b.dataset.mv, j = i + +b.dataset.d;[tabs[i], tabs[j]] = [tabs[j], tabs[i]]; draw(); });
+    $('#save').onclick = async () => { sync(); const te = readForm($('.formroot', c), {}).tabletEditing; await saveSettings({ tabs, tabletEditing: te }); };
+  };
+  const sync = () => tabs.forEach((t, i) => { t.enabled = $(`[data-en="${i}"]`).checked; t.icon = $(`[data-ic="${i}"]`).value; t.label = $(`[data-lb="${i}"]`).value; });
+  draw();
+};
+
+SECTIONS.settings = c => {
+  settingsPage(c, '⚙️ Settings', 'General options for the dashboard.', [
+    { k: 'timeFormat', l: 'Clock', t: 'select', o: [['12', '12-hour (3:30pm)'], ['24', '24-hour (15:30)']] },
+    { k: 'weekStart', l: 'Week starts on', t: 'select', num: true, o: [[0, 'Sunday'], [1, 'Monday'], [6, 'Saturday']] },
+    { k: 'defaultCalendarView', l: 'Default calendar view', t: 'select', o: [['day', 'Day (columns per person)'], ['week', 'Week'], ['month', 'Month'], ['schedule', 'List']] },
+    { k: 'calendarRefreshMinutes', l: 'Calendar sync interval (minutes)', t: 'number', min: 1, max: 1440 },
+    { k: 'parentPin', l: 'Parent PIN', t: 'password', hint: 'Optional, digits only. Required on the tablet to redeem rewards and delete events/messages.' },
+    { k: 'mealSlotsText', l: 'Meal slots (comma separated)', wide: true }
+  ], []);
+  $('[data-k=mealSlotsText]').value = DB.settings.mealSlots.join(', ');
+  $('#save').onclick = async () => {
+    const d = readForm($('.formroot', c), {});
+    if (d.parentPin && !/^\d{3,8}$/.test(d.parentPin)) return toast('PIN must be 3–8 digits', true);
+    await saveSettings({
+      timeFormat: d.timeFormat, weekStart: Number(d.weekStart), defaultCalendarView: d.defaultCalendarView, calendarRefreshMinutes: d.calendarRefreshMinutes || 15,
+      parentPin: d.parentPin, mealSlots: d.mealSlotsText.split(',').map(s => s.trim()).filter(Boolean)
+    });
+    render();
+  };
+  // Weather location
+  const loc = DB.settings.location;
+  c.insertAdjacentHTML('beforeend', `<h1 style="margin-top:36px">⛅ Weather location</h1><p class="lead">Weather is provided by Open-Meteo (free, no API key).</p>
+    <div class="panel"><div class="row"><input type="text" id="geo-q" placeholder="Search a city…" style="max-width:320px"><button class="btn" id="geo-go">Search</button></div>
+    <div id="geo-res" style="margin:10px 0"></div>
+    <div class="form-grid" id="loc-form">${formHtml([{ k: 'name', l: 'Display name' }, { k: 'lat', l: 'Latitude', t: 'number' }, { k: 'lon', l: 'Longitude', t: 'number' }, { k: 'units', l: 'Units', t: 'select', o: [['fahrenheit', '°F / mph'], ['celsius', '°C / km/h']] }], loc)}</div>
+    <div style="margin-top:14px"><button class="btn primary" id="loc-save">Save location</button></div></div>`);
+  $('#geo-go').onclick = async () => {
+    const res = await run(() => api('GET', '/api/admin/geocode?q=' + encodeURIComponent($('#geo-q').value)));
+    $('#geo-res').innerHTML = res.length ? res.map((r, i) => `<button class="btn small" data-geo="${i}" style="margin:2px">${esc(r.name)}</button>`).join('') : 'No matches';
+    $$('[data-geo]').forEach(b => b.onclick = () => { const r = res[b.dataset.geo]; $('#loc-form [data-k=name]').value = r.name; $('#loc-form [data-k=lat]').value = r.lat; $('#loc-form [data-k=lon]').value = r.lon; });
+  };
+  $('#geo-q').onkeydown = e => { if (e.key === 'Enter') $('#geo-go').click(); };
+  $('#loc-save').onclick = () => saveSettings({ location: readForm($('#loc-form'), loc) }, 'Location saved');
+};
+
+SECTIONS.sleep = c => settingsPage(c, '🌙 Sleep & screensaver', 'The tablet can turn into a photo frame when nobody is using it, and dim itself overnight. (Web apps can’t switch the iPad’s backlight off — see iPad setup for tips.)', [
+  { k: 'screensaver.enabled', l: 'Photo screensaver when idle', t: 'checkbox' },
+  { k: 'screensaver.idleMinutes', l: 'Start after (minutes idle)', t: 'number', min: 1 },
+  { k: 'screensaver.intervalSeconds', l: 'Seconds per photo', t: 'number', min: 3 },
+  { k: 'screensaver.showClock', l: 'Show clock & weather on photos', t: 'checkbox' },
+  { k: 'screensaver.shuffle', l: 'Shuffle photos', t: 'checkbox' },
+  { k: 'sleep.enabled', l: 'Nightly sleep mode', t: 'checkbox' },
+  { k: 'sleep.start', l: 'Sleep at', t: 'time' }, { k: 'sleep.end', l: 'Wake at', t: 'time' },
+  { k: 'sleep.mode', l: 'While asleep show', t: 'select', o: [['clock', 'Dim clock'], ['dim', 'Darkened screen with clock'], ['black', 'Black screen'], ['photos', 'Photo slideshow']] }
+], ['screensaver', 'sleep']);
+
+SECTIONS.photos = c => {
+  c.innerHTML = `<h1>🖼️ Photos</h1><p class="lead">Photos are used by the Photo frame widget, the Photos tab and the screensaver. Large photos are automatically resized so older iPads don’t run out of memory. (HEIC: export as JPEG first.)</p>
+    <div class="drop" id="drop">Drag photos here or <label class="btn" style="margin-left:6px">Choose files<input type="file" id="file" accept="image/*" multiple hidden></label><div id="up-status" style="margin-top:8px"></div></div>
+    <div class="photo-grid">${DB.photos.map(p => `<div class="photo"><div class="img" style="background-image:url('/photos/${esc(p.file)}')"></div>
+      <div class="meta"><input type="text" value="${esc(p.caption || '')}" placeholder="Caption" data-cap="${p.id}"><button class="btn small danger" data-del="${p.id}">✕</button></div></div>`).join('')}</div>
+    ${DB.photos.length ? '' : '<div class="panel empty">No photos yet.</div>'}`;
+  const upload = async files => {
+    files = Array.from(files).filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;
+    for (let i = 0; i < files.length; i += 10) {
+      $('#up-status').textContent = `Uploading ${Math.min(i + 10, files.length)} of ${files.length}…`;
+      const fd = new FormData(); files.slice(i, i + 10).forEach(f => fd.append('photos', f));
+      await run(() => api('POST', '/api/admin/photos', fd));
+    }
+    toast(`Uploaded ${files.length} photo(s)`); await reload(); render();
+  };
+  $('#file').onchange = e => upload(e.target.files);
+  const drop = $('#drop');
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); upload(e.dataTransfer.files); };
+  $$('[data-cap]', c).forEach(i => i.onchange = () => run(() => api('PUT', '/api/admin/photos/' + i.dataset.cap, { caption: i.value }), 'Caption saved'));
+  $$('[data-del]', c).forEach(b => b.onclick = async () => { if (!confirm('Delete this photo?')) return; await run(() => api('DELETE', '/api/admin/photos/' + b.dataset.del)); await reload(); render(); });
+};
+
+SECTIONS.backup = c => {
+  c.innerHTML = `<h1>💾 Backup & restore</h1><p class="lead">Everything (settings, family, chores, lists, meals, local events) lives in <code>/data/db.json</code> inside the Docker volume. Photos are in <code>/data/photos</code>.</p>
+    <div class="panel"><h2>Download backup</h2><p>Saves all data except photo files as JSON.</p><a class="btn primary" href="/api/admin/backup">Download backup</a></div>
+    <div class="panel"><h2>Restore</h2><p>Replaces all current data with a backup file.</p><input type="file" id="restore" accept="application/json,.json"></div>
+    <div class="panel"><h2>Reset stars</h2><p>Set every family member’s stars back to zero (e.g. at the start of a new week).</p><button class="btn danger" id="reset-stars">Reset all stars</button></div>`;
+  $('#restore').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    if (!confirm('Replace ALL current data with this backup?')) return;
+    let data; try { data = JSON.parse(await f.text()); } catch (err) { return toast('Not a valid JSON file', true); }
+    await run(() => api('POST', '/api/admin/restore', data), 'Restored'); await reload(); render();
+  };
+  $('#reset-stars').onclick = async () => { if (!confirm('Reset all stars to 0?')) return; await run(() => api('POST', '/api/admin/reset-stars'), 'Stars reset'); await reload(); };
+};
+
+SECTIONS.setup = c => {
+  const url = location.origin + '/';
+  c.innerHTML = `<h1>📱 iPad setup</h1><p class="lead">Turn an old iPad into a full-screen family dashboard.</p>
+  <div class="panel"><h2>1. Install as a web app</h2><ol>
+    <li>On the iPad, open <b>Safari</b> and go to <code>${esc(url)}</code></li>
+    <li>Tap the <b>Share</b> button → <b>Add to Home Screen</b> → <b>Add</b>.</li>
+    <li>Launch <b>Prisma Sky</b> from the home screen. It opens full-screen with no Safari toolbars.</li></ol>
+    <p class="hint">Tip: give the server a fixed IP (DHCP reservation in your router) so the bookmark keeps working.</p></div>
+  <div class="panel"><h2>2. Keep the screen on</h2><ul>
+    <li><b>Settings → Display & Brightness → Auto-Lock → Never</b>.</li>
+    <li>Keep the iPad plugged in. On iPadOS 17+, consider <b>Settings → Battery → Battery Health → Optimized Charging</b>, or a smart plug on a schedule to protect the battery.</li></ul></div>
+  <div class="panel"><h2>3. Lock it to the dashboard (optional)</h2><ul>
+    <li><b>Settings → Accessibility → Guided Access</b> → turn on, set a passcode.</li>
+    <li>Open Prisma Sky and triple-click the Home (or top) button → <b>Start</b>. Kids can’t leave the app.</li>
+    <li>In Guided Access options you can also set <b>Display Auto-Lock: Never</b>.</li></ul></div>
+  <div class="panel"><h2>4. Night time</h2><p>Web apps can’t turn off the backlight, so use <b>Sleep & screensaver</b> to show a dim clock or a black screen at night, and optionally lower brightness with a <b>Shortcuts → Automation → Time of Day → Set Brightness</b> automation (iPadOS 13+).</p></div>
+  <div class="panel"><h2>Compatibility</h2><p>The dashboard is written for Safari on iOS 9.3 and later (iPad 2/3/4, iPad mini 1–4, iPad Air 1–2 and every newer iPad). Older iOS versions may not show some newer emoji — pick classic emoji for icons on very old devices.</p></div>`;
+};
+
+// ---------------------------------------------------------------- boot
+async function start() {
+  try {
+    const s = await api('GET', '/api/admin/session');
+    if (!s.loggedIn) return showLogin();
+    await reload();
+    $('#shell').classList.remove('hidden');
+    render();
+    if (!s.passwordSet) toast('Tip: set ADMIN_PASSWORD in docker-compose.yml to protect this console');
+  } catch (e) { if (!$('#login').classList.contains('hidden')) return; toast(e.message, true); }
+}
+start();
