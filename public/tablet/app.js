@@ -304,7 +304,25 @@
     }
     document.documentElement.style.fontSize = px.toFixed(2) + 'px';
     var b = document.body;
-    b.className = b.className.replace(/\b(portrait|landscape|phone)\b/g, '').replace(/\s+/g, ' ') + (portrait ? ' portrait' : ' landscape') + (S.phone ? ' phone' : '');
+    var fullH = fullScreenHeight(w, h, portrait);
+    b.className = b.className.replace(/\b(portrait|landscape|phone|fullh)\b/g, '').replace(/\s+/g, ' ') + (portrait ? ' portrait' : ' landscape') + (S.phone ? ' phone' : '') + (fullH ? ' fullh' : '');
+    document.documentElement.style.setProperty('--app-h', fullH ? fullH + 'px' : '100%');
+  }
+  // iOS quirk: a home-screen web app that draws under the status bar
+  // ("black-translucent") can be told the screen is shorter than it is — by
+  // about the status bar's height — leaving an empty band at the bottom. When
+  // running from the home screen, size the app to the real screen instead.
+  function fullScreenHeight(w, h, portrait) {
+    var standalone = window.navigator.standalone === true ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    if (!standalone || !window.screen) return 0;
+    var sw = Math.min(screen.width, screen.height), sh = Math.max(screen.width, screen.height);
+    var screenW = portrait ? sw : sh, screenH = portrait ? sh : sw;
+    // Only when the app fills the screen's width (not iPad Split View / Stage
+    // Manager) and the shortfall is about a status bar.
+    if (Math.abs(w - screenW) > 2) return 0;
+    var gap = screenH - h;
+    return gap > 0 && gap <= 80 ? screenH : 0;
   }
 
   // ------------------------------------------------------------------ rendering

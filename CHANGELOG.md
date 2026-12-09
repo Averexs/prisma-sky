@@ -4,6 +4,11 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.4.2 — 2026-12-09
+
+### Fixed
+- iPhone: when opened from the home screen, the dashboard left an empty band at the bottom of the screen. iOS sometimes reports a home-screen app's screen as shorter than it is (by about the status bar's height). The app, its tab bar and pop-up sheets now fill the real screen.
+
 ## 1.4.1 — 2026-12-09
 
 ### Changed
