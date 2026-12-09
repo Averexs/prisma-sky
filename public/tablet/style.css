@@ -36,7 +36,11 @@ html, body {
 }
 body { background-size: cover; background-position: center; }
 input, textarea, select { -webkit-user-select: text; user-select: text; font-family: inherit; }
-[data-a] { cursor: pointer; }
+[data-a] { cursor: pointer; -ms-touch-action: manipulation; touch-action: manipulation; }
+html, body, #app { -ms-touch-action: manipulation; touch-action: manipulation; }
+/* Instant press feedback (set from JS on touchstart) */
+.pressed { opacity: 0.55; -webkit-transition: none !important; transition: none !important; }
+.btn.pressed, .nav-btn.pressed, .pick.pressed, .chip.pressed, .pin-pad span.pressed { -webkit-transform: scale(0.96); transform: scale(0.96); }
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

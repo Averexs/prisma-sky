@@ -108,7 +108,11 @@ app.get('/manifest.json', (req, res) => {
 });
 app.get('/apple-touch-icon.png', (req, res) => res.sendFile(path.join(PUBLIC, 'icons', 'apple-touch-icon.png')));
 app.get('/favicon.ico', (req, res) => res.sendFile(path.join(PUBLIC, 'icons', 'icon-192.png')));
-app.use('/', express.static(path.join(PUBLIC, 'tablet'), { index: 'index.html', maxAge: 0 }));
+app.use('/', express.static(path.join(PUBLIC, 'tablet'), {
+  index: 'index.html', maxAge: 0,
+  // Home-screen web apps on iOS cache hard; make sure updates are picked up.
+  setHeaders: (res, file) => { if (/\.(html|js|css)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); }
+}));
 
 // ---------- tablet (read) ----------
 app.get('/api/health', (req, res) => res.json({ ok: true }));

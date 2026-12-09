@@ -141,16 +141,18 @@
     if (!force && S.base.from && ymd(S.base.from) === ymd(from)) return;
     req('GET', '/api/events?start=' + ymd(from) + '&end=' + ymd(to), null, function (err, d) {
       if (err || !d) return;
+      var same = S.base.from && ymd(S.base.from) === ymd(from) && JSON.stringify(S.base.events) === JSON.stringify(d.events);
       S.base = { from: from, to: to, events: d.events };
-      requestRender();
+      if (!same) requestRender();
     });
     if (S.view.from) loadViewEvents(S.view.from, S.view.to);
   }
   function loadViewEvents(from, to) {
     req('GET', '/api/events?start=' + ymd(from) + '&end=' + ymd(to), null, function (err, d) {
       if (err || !d) return;
+      var same = S.view.from && ymd(S.view.from) === ymd(from) && ymd(S.view.to) === ymd(to) && JSON.stringify(S.view.events) === JSON.stringify(d.events);
       S.view = { from: from, to: to, events: d.events };
-      requestRender();
+      if (!same) requestRender();
     });
   }
   // Make sure the calendar window [from, to) is loaded.
@@ -163,7 +165,11 @@
   }
   function loadWeather() {
     req('GET', '/api/weather', null, function (err, d) {
-      if (!err && d) { S.weather = d; requestRender(); }
+      if (!err && d) {
+        var same = S.weather && JSON.stringify(S.weather.current) === JSON.stringify(d.current) && JSON.stringify(S.weather.daily) === JSON.stringify(d.daily) && !!S.weather.error === !!d.error;
+        S.weather = d;
+        if (!same) requestRender();
+      }
     });
   }
 
@@ -299,8 +305,15 @@
   var renderTimer = null;
   function requestRender() {
     if (renderTimer) return;
-    renderTimer = setTimeout(function () { renderTimer = null; render(); }, 30);
+    renderTimer = setTimeout(function () {
+      renderTimer = null;
+      // A background refresh must never swap the DOM out from under a finger.
+      if (S.touching || Date.now() - lastTouchTapAt() < 300) { S.pendingRender = true; requestRenderLater(); return; }
+      render();
+    }, 30);
   }
+  function requestRenderLater() { setTimeout(function () { if (S.pendingRender) requestRender(); }, 250); }
+  function lastTouchTapAt() { return typeof lastTouchTap === 'number' ? lastTouchTap : 0; }
   function render() {
     if (!S.data) return;
     // Don't clobber what someone is typing.
@@ -1214,19 +1227,105 @@
   A['saver-start'] = function () { showSaver('photos'); };
   A['saver-wake'] = function () { hideSaver(); S.wokeAt = Date.now(); };
 
-  function onTap(ev) {
+  // ---- Tap handling -------------------------------------------------------
+  // iOS Safari is unreliable with plain "click" on non-link elements: it waits
+  // ~300ms, drops taps where the finger moved a few pixels, and loses taps when
+  // the DOM is re-rendered mid-touch. We detect taps ourselves from touch events,
+  // fire the action immediately on touchend, and suppress the later ghost click.
+  function runAction(el, target) {
+    S.lastInteract = Date.now();
+    var a = el.getAttribute('data-a');
+    if (A[a]) A[a](el.getAttribute('data-x'), el.getAttribute('data-y'), el, { target: target });
+  }
+  var TAP_SLOP = 12;         // px of finger movement still counted as a tap
+  var touch = null, lastTouchTap = 0, lastTapX = -99, lastTapY = -99, pressedEl = null;
+  var passiveOk = false;
+  try {
+    var po = Object.defineProperty({}, 'passive', { get: function () { passiveOk = true; return true; } });
+    window.addEventListener('ptest', null, po); window.removeEventListener('ptest', null, po);
+  } catch (e) {}
+  function opts(passive) { return passiveOk ? { passive: passive, capture: false } : false; }
+  function isField(el) {
+    var t = el && el.tagName;
+    return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || t === 'BUTTON' || t === 'LABEL' || t === 'OPTION';
+  }
+  function scroller(el) {
+    while (el && el !== document.body && el.nodeType === 1) {
+      var c = ' ' + el.className + ' ';
+      if (/ (scroll|grid|mbd|hscroll|flow) /.test(c)) return el;
+      el = el.parentNode;
+    }
+    return null;
+  }
+  function press(el) {
+    unpress();
+    if (!el) return;
+    pressedEl = el;
+    el.className += ' pressed';
+  }
+  function unpress() {
+    if (pressedEl) { pressedEl.className = pressedEl.className.replace(/\s*pressed/g, ''); pressedEl = null; }
+  }
+
+  document.addEventListener('touchstart', function (e) {
+    S.lastInteract = Date.now();
+    if (e.touches.length > 1) { touch = null; unpress(); return; }
+    var t = e.touches[0];
+    var sc = scroller(e.target);
+    touch = { x: t.clientX, y: t.clientY, at: Date.now(), moved: false, sc: sc, scTop: sc ? sc.scrollTop : 0 };
+    S.touching = true;
+    // Visual feedback right away (iOS doesn't apply :active reliably).
+    var el = closest(e.target, 'data-a');
+    if (el && !isField(e.target)) press(el);
+  }, opts(true));
+
+  document.addEventListener('touchmove', function (e) {
+    if (!touch) return;
+    var t = e.touches[0];
+    if (!touch.moved && (Math.abs(t.clientX - touch.x) > TAP_SLOP || Math.abs(t.clientY - touch.y) > TAP_SLOP)) {
+      touch.moved = true; unpress();
+    }
+    // Stop the whole app from rubber-banding, but let real scroll areas scroll.
+    if (!touch.sc && e.cancelable) e.preventDefault();
+  }, opts(false));
+
+  function endTouch() {
+    S.touching = false; unpress();
+    if (S.pendingRender) setTimeout(function () { if (!S.touching) requestRender(); }, 60);
+  }
+  document.addEventListener('touchend', function (e) {
+    var tc = touch; touch = null;
+    endTouch();
+    if (!tc || tc.moved || e.touches.length) return;
+    if (Date.now() - tc.at > 1200) return;                       // long press: ignore
+    if (tc.sc && Math.abs(tc.sc.scrollTop - tc.scTop) > 2) return; // it was a scroll
+    var ct = e.changedTouches[0];
+    // Use what is under the finger *now*, in case the page re-rendered mid-tap.
+    var target = document.elementFromPoint(ct.clientX, ct.clientY) || e.target;
+    if (isField(target)) return; // let iOS focus inputs / open pickers natively
+    var el = closest(target, 'data-a');
+    if (!el) return;
+    e.preventDefault(); // cancels the delayed ghost click
+    lastTouchTap = Date.now(); lastTapX = ct.clientX; lastTapY = ct.clientY;
+    var ae = document.activeElement;
+    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !el.contains(ae)) ae.blur();
+    runAction(el, target);
+  }, opts(false));
+  document.addEventListener('touchcancel', function () { touch = null; endTouch(); }, opts(true));
+
+  // Mouse / desktop fallback (and anything the touch path didn't handle).
+  document.addEventListener('click', function (ev) {
+    // Swallow only the ghost click iOS may still send for a tap we already handled:
+    // same spot, right after, and never on form controls (Enter-to-submit and the
+    // Add button synthesize clicks that must go through).
+    if (Date.now() - lastTouchTap < 700 && !isField(ev.target) &&
+        Math.abs((ev.clientX || 0) - lastTapX) < 30 && Math.abs((ev.clientY || 0) - lastTapY) < 30) {
+      if (ev.preventDefault) ev.preventDefault();
+      return;
+    }
     S.lastInteract = Date.now();
     var el = closest(ev.target, 'data-a');
-    if (!el) return;
-    var a = el.getAttribute('data-a');
-    if (A[a]) {
-      if (a !== 'modal-bg' && ev.stopPropagation) ev.stopPropagation();
-      A[a](el.getAttribute('data-x'), el.getAttribute('data-y'), el, ev);
-    }
-  }
-  document.addEventListener('click', function (ev) {
-    // nested data-a: the innermost handler wins (e.g. meal item inside a meal cell)
-    onTap(ev);
+    if (el) runAction(el, ev.target);
   }, false);
   document.addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -1250,21 +1349,9 @@
     }
   }, false);
   document.addEventListener('focusout', function () { setTimeout(function () { if (S.pendingRender) requestRender(); }, 300); }, false);
-  each(['touchstart', 'mousedown', 'keydown'], function (t) {
+  each(['mousedown', 'keydown'], function (t) {
     document.addEventListener(t, function () { S.lastInteract = Date.now(); }, true);
   });
-  // Prevent iOS rubber-band scrolling of the whole page in standalone mode.
-  document.addEventListener('touchmove', function (e) {
-    var el = e.target;
-    while (el && el !== document.body) {
-      if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) {
-        var s = window.getComputedStyle(el);
-        if (/(auto|scroll)/.test(s.overflowY + s.overflowX)) return;
-      }
-      el = el.parentNode;
-    }
-    e.preventDefault();
-  }, { passive: false });
 
   // ------------------------------------------------------------------ fx
   var toastTimer;
