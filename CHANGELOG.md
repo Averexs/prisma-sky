@@ -10,6 +10,7 @@ Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:
 - **Save recipes from your browser.** A "Save to Prisma Sky" bookmark sends the recipe page you're looking at in Safari or Chrome to Prisma Sky for review. This works with sites that refuse direct imports, because the page is read by your own browser. Set it up under Admin → Recipes → Save from your browser (draggable button for computers, copy-and-paste code for iPhone/iPad, optional iPhone Share-menu Shortcut).
 - When a site refuses a direct import, the app explains why and shows how to save it from the browser instead.
 - Version number shown in the admin console menu and on the setup page, and returned by `/api/health`.
+- Every update now gets a version number on GitHub automatically: a `vX.Y.Z` tag, a GitHub Release with these notes, and a matching Docker image tag (e.g. `:1.3.0`).
 - README screenshots and this changelog.
 
 ## 1.2.0 — 2026-12-09
