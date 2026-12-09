@@ -227,3 +227,18 @@ table.items td.act { text-align: right; white-space: nowrap; width: 1%; }
   .le-side .palette { grid-template-columns: 1fr 1fr; }
   #login .login-card { width: calc(100% - 32px); }
 }
+
+/* save-from-browser panel */
+.bm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.bm-grid h3 { margin: 6px 0 6px; font-size: 15px; }
+.bm-grid ol, .bm-shortcut ol { padding-left: 20px; margin: 6px 0; line-height: 1.6; }
+.bm-btn { display: inline-block; background: linear-gradient(135deg, #3b3f8f, #6a4fc8); color: #fff !important; font-weight: 700; padding: 10px 16px; border-radius: 10px; text-decoration: none; cursor: grab; box-shadow: 0 3px 10px rgba(60,50,150,.3); }
+.bm-code { width: 100%; min-height: 90px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; margin-top: 8px; }
+.bm-shortcut { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.bm-shortcut summary { cursor: pointer; font-weight: 700; }
+.bm-shortcut code { background: #f0f1f6; padding: 1px 6px; border-radius: 5px; font-size: 12.5px; word-break: break-all; }
+#bm-panel.flash { box-shadow: 0 0 0 3px var(--accent); transition: box-shadow .3s; }
+@media (max-width: 700px) { .bm-grid { grid-template-columns: 1fr; gap: 6px; } }
+
+.app-ver { display: block; text-align: center; font-size: 12px; color: var(--muted); text-decoration: none; padding-top: 2px; }
+.app-ver:hover { color: var(--accent); }

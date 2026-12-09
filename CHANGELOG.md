@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to Prisma Sky. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes bump the last one.
+
+Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
+
+## 1.3.0 — 2026-12-09
+
+### Added
+- **Save recipes from your browser.** A "Save to Prisma Sky" bookmark sends the recipe page you're looking at in Safari or Chrome to Prisma Sky for review. This works with sites that refuse direct imports, because the page is read by your own browser. Set it up under Admin → Recipes → Save from your browser (draggable button for computers, copy-and-paste code for iPhone/iPad, optional iPhone Share-menu Shortcut).
+- When a site refuses a direct import, the app explains why and shows how to save it from the browser instead.
+- Version number shown in the admin console menu and on the setup page, and returned by `/api/health`.
+- README screenshots and this changelog.
+
+## 1.2.0 — 2026-12-09
+
+### Added
+- iPhone layout for the dashboard: bottom tab bar with a More menu, stacked home screen, phone views for calendar, chores, meals, lists and recipes.
+- iPhone-friendly admin console: slide-out menu, card-style tables, full-screen dialogs.
+- Recipes: import from recipe websites, type in recipes, photos, tags, favorites, servings scaling.
+- Meal planning with recipes, "add ingredients to list", and a weekly "Shop" button.
+
+## 1.1.1 — 2026-12-09
+
+### Changed
+- New "Sunrise Stripes" logo and home-screen icon.
+
+## 1.1.0 — 2026-12-09
+
+### Added
+- Emoji picker with all 1,914 emoji for every icon field; hides emoji your iPad can't display.
+
+## 1.0.2 — 2026-12-09
+
+### Fixed
+- The Add button on lists didn't work on iPad.
+
+## 1.0.1 — 2026-12-09
+
+### Fixed
+- Taps on the iPad often needed several presses to register.
+
+## 1.0.0 — 2026-12-09
+
+- First release: calendar (ICS subscriptions + local events), chores and rewards, meal plan, lists, photo frame and screensaver, weather, countdowns, message board, customizable home layout, admin console, Docker image.

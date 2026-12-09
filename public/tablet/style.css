@@ -673,3 +673,8 @@ body.phone .rc-actions { display: flex; margin: 0.7rem -0.25rem 0.2rem; }
 body.phone .rc-actions .btn { flex: 1; margin: 0 0.25rem; padding: 0.7rem 0.3rem; font-size: 0.9rem; text-align: center; background: var(--surface2); box-shadow: none; }
 
 .fld label.rc-file { display: inline-block; text-transform: none; letter-spacing: 0; color: var(--text); font-size: 0.9rem; margin: 0 0 0 0.5rem; }
+
+.help-steps { margin: 0.3rem 0 0; padding-left: 1.3rem; line-height: 1.5; }
+.help-steps li { margin-bottom: 0.3rem; }
+.bm-code { width: 100%; min-height: 8rem; font-family: ui-monospace, Menlo, monospace; font-size: 0.8rem; border-radius: 0.8rem; border: 0; background: var(--surface2); color: var(--text); padding: 0.6rem; -webkit-user-select: all; user-select: all; }
+.hint .link, .link { color: var(--accent); font-weight: 700; }

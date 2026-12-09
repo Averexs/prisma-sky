@@ -44,6 +44,12 @@ async function assertPublicUrl(raw) {
   return u;
 }
 
+// Many large recipe sites only allow real browser visits. In that case the
+// user saves the recipe from their own browser instead (bookmarklet or iOS
+// Shortcut → importFromHtml below), which is a normal page visit by them.
+const BLOCKED_MSG = 'This website only allows recipes to be saved from a web browser. ' +
+  'Open the recipe in Safari or Chrome and use the “Save to Prisma Sky” button (set it up under Admin → Recipes → Save from your browser), or type the recipe in.';
+
 async function fetchLimited(url, maxBytes, accept) {
   let current = await assertPublicUrl(url);
   for (let hop = 0; hop < 5; hop++) {
@@ -57,7 +63,7 @@ async function fetchLimited(url, maxBytes, accept) {
       continue;
     }
     if (!res.ok) {
-      if (res.status === 403 || res.status === 429 || res.status === 503) throw new Error('That website blocked the import (HTTP ' + res.status + '). Try entering the recipe manually.');
+      if (res.status === 403 || res.status === 429 || res.status === 503) throw Object.assign(new Error(BLOCKED_MSG), { blocked: true });
       throw new Error('The website answered with HTTP ' + res.status);
     }
     const reader = res.body.getReader();
@@ -265,6 +271,19 @@ async function importFromUrl(url) {
   return r;
 }
 
+// Import from a page the user's own browser already opened (bookmarklet or
+// iOS Shortcut sends us the page's HTML).
+function importFromHtml(html, url) {
+  if (typeof html !== 'string' || html.length < 50) throw new Error('No page content was received');
+  if (html.length > 8 * 1024 * 1024) throw new Error('That page is too large to import');
+  let u = '';
+  try { u = new URL(String(url || '')).href; } catch (e) {}
+  const r = parseRecipeHtml(html, u || 'https://example.invalid/');
+  if (!u) { r.url = ''; r.source = ''; }
+  if (!r.complete && !r.title) throw new Error('No recipe was found on that page.');
+  return r;
+}
+
 // ---------------------------------------------------------------- images
 async function saveImageBuffer(buf, id) {
   const file = id + '-' + Date.now().toString(36) + '.jpg';
@@ -325,4 +344,4 @@ function summary(r) {
   };
 }
 
-module.exports = { importFromUrl, parseRecipeHtml, downloadImage, saveImageBuffer, deleteImage, normalize, migrate, summary, isoMinutes, isPrivateIp };
+module.exports = { importFromUrl, importFromHtml, parseRecipeHtml, downloadImage, saveImageBuffer, deleteImage, normalize, migrate, summary, isoMinutes, isPrivateIp };

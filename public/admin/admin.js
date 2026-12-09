@@ -6,6 +6,7 @@ const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 let DB = null;
+let APP_VERSION = '';
 let section = location.hash.slice(1) || 'layout';
 
 // ---------------------------------------------------------------- api
@@ -718,18 +719,77 @@ SECTIONS.setup = c => {
     <li>In Guided Access options you can also set <b>Display Auto-Lock: Never</b>.</li></ul></div>
   <div class="panel"><h2>4. Night time</h2><p>Web apps can’t turn off the backlight, so use <b>Sleep & screensaver</b> to show a dim clock or a black screen at night, and optionally lower brightness with a <b>Shortcuts → Automation → Time of Day → Set Brightness</b> automation (iPadOS 13+).</p></div>
   <div class="panel"><h2>On your iPhone</h2><p>Open <code>${esc(url)}</code> in Safari on your phone. The dashboard switches to a phone layout automatically: tabs at the bottom (extra tabs under <b>More</b>), full-size text, and screens that scroll. Tap Share → <b>Add to Home Screen</b> for an app icon. This admin console also works on a phone — use the ☰ menu at the top.</p><p class="hint" style="color:var(--muted)">The first four enabled tabs go in the phone's bottom bar, so put the ones you use most on your phone first under <a href="#tabs">Navigation tabs</a>.</p></div>
+  <div class="panel"><h2>Version</h2><p>You are running <b>Prisma Sky v${esc(APP_VERSION)}</b>. See <a href="https://github.com/Averexs/prisma-sky/releases" target="_blank" rel="noopener">what’s new</a>. To update: <code>docker compose pull &amp;&amp; docker compose up -d</code></p></div>
   <div class="panel"><h2>Compatibility</h2><p>The dashboard is written for Safari on iOS 9.3 and later (iPad 2/3/4, iPad mini 1–4, iPad Air 1–2 and every newer iPad). Older iOS versions may not show some newer emoji — pick classic emoji for icons on very old devices.</p></div>`;
 };
 
 // ---------------------------------------------------------------- recipes
 const fmtMins = m => { if (!m) return ''; const h = Math.floor(m / 60), mm = m % 60; return h ? `${h} hr${mm ? ' ' + mm + ' min' : ''}` : `${mm} min`; };
 const recipeThumb = r => r.image ? `<span class="rthumb" style="background-image:url('${esc(r.image)}')"></span>` : `<span class="rthumb emoji">${esc(r.icon || '🍽️')}</span>`;
+// ---- "Save to Prisma Sky" from the user's own browser -----------------------
+// Many large recipe sites only allow real browser visits. The bookmarklet sends
+// the page the user is already looking at to the dashboard, which opens the
+// review form. (Same code as the tablet app's.)
+function bookmarkletCode() {
+  const H = location.origin;
+  return "javascript:(function(){var H='" + H + "',w=window.open(H+'/#import','prismasky');" +
+    "if(!w){alert('Please allow pop-ups for this site, then tap Save to Prisma Sky again.');return}" +
+    "var d={type:'prisma-sky-import',html:document.documentElement.outerHTML,url:location.href},n=0," +
+    "t=setInterval(function(){try{w.postMessage(d,H)}catch(e){}if(++n>60)clearInterval(t)},500);" +
+    "window.addEventListener('message',function(e){if(e.origin===H&&e.data==='prisma-sky-received')clearInterval(t)})})();";
+}
+function copyText(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.top = '-1000px';
+  document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.remove();
+  if (!ok && navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text); ok = true; }
+  return ok;
+}
+function browserImportPanel() {
+  const endpoint = location.origin + '/api/recipes/import-html';
+  return `<div class="panel" id="bm-panel"><h2>Save from your browser</h2>
+    <p>Some big recipe sites only let a real web browser read their pages and block downloads by other programs, including Prisma Sky. For those, save the recipe from the browser you are reading it in. It is sent to Prisma Sky for you to review.</p>
+    <div class="bm-grid">
+      <div><h3>💻 On a computer</h3><p>Drag this button to your browser’s bookmarks bar. On a recipe page, click it.</p>
+        <p><a class="bm-btn" id="bm-link" href="${esc(bookmarkletCode())}">🌈 Save to Prisma Sky</a></p></div>
+      <div><h3>📱 On iPhone or iPad (Safari)</h3><ol>
+        <li><button class="btn small" id="bm-copy" type="button">📋 Copy bookmark code</button></li>
+        <li>Bookmark any page (Share → <b>Add Bookmark</b>) and name it <b>Save to Prisma Sky</b>.</li>
+        <li>Open Bookmarks → <b>Edit</b> → that bookmark, and replace its address with the copied code.</li>
+        <li>On a recipe page, open Bookmarks and tap <b>Save to Prisma Sky</b>. Prisma Sky opens with the recipe ready to review.</li></ol>
+        <textarea id="bm-code" class="bm-code hidden" readonly>${esc(bookmarkletCode())}</textarea></div>
+    </div>
+    <details class="bm-shortcut"><summary>Optional: add it to the iPhone Share menu with a Shortcut</summary>
+      <p>This saves recipes straight from Safari’s <b>Share</b> button, without a review step. In the <b>Shortcuts</b> app, create a new shortcut:</p><ol>
+        <li>Tap ⓘ (or the shortcut name) → turn on <b>Show in Share Sheet</b>, and set it to receive <b>Safari web pages</b>.</li>
+        <li>Add <b>Run JavaScript on Web Page</b> and replace its code with:<br><code>completion(document.documentElement.outerHTML);</code></li>
+        <li>Add <b>Get Contents of URL</b>: URL <code>${esc(endpoint)}</code>, Method <b>POST</b>, Request Body <b>JSON</b> with three fields — <code>html</code> (Text) = <i>JavaScript Result</i>, <code>url</code> (Text) = <i>Shortcut Input</i>, <code>save</code> (Boolean) = <b>True</b>.</li>
+        <li>Add <b>Get Dictionary Value</b> for key <code>message</code>, then <b>Show Notification</b> with that value.</li>
+        <li>Name it <b>Save to Prisma Sky</b>. On a recipe in Safari, tap Share → <b>Save to Prisma Sky</b>.</li></ol>
+      <p class="hint" style="color:var(--muted)">The phone has to be on the same network as Prisma Sky (or connected through your VPN).</p></details>
+  </div>`;
+}
+function wireBrowserImportPanel(c) {
+  const link = $('#bm-link', c);
+  if (link) link.addEventListener('click', e => { e.preventDefault(); toast('Drag this button to your bookmarks bar — then click it on a recipe page'); });
+  const copy = $('#bm-copy', c);
+  if (copy) copy.onclick = () => {
+    if (copyText(bookmarkletCode())) toast('Copied — now paste it into the bookmark’s address');
+    else { const t = $('#bm-code', c); t.classList.remove('hidden'); t.focus(); t.select(); toast('Select the code and copy it', true); }
+  };
+  const go = $('#rc-goto-bm', c);
+  if (go) go.onclick = e => { e.preventDefault(); $('#bm-panel').scrollIntoView({ behavior: 'smooth' }); };
+}
+
 SECTIONS.recipes = c => {
   const rs = DB.recipes.slice().sort((a, b) => a.title.localeCompare(b.title));
   c.innerHTML = `<div class="row"><h1>📖 Recipes</h1><span class="spacer"></span><button class="btn primary" id="rc-new">＋ Type in a recipe</button></div>
     <p class="lead">Recipes appear in the Recipes tab on the iPad and phone, can be planned as meals with one tap, and their ingredients can be sent to a shopping list.</p>
     <div class="panel"><h2>Import from a website</h2><div class="row"><input type="url" id="rc-url" placeholder="Paste a recipe link, e.g. https://www.example.com/best-lasagna" style="flex:1;min-width:220px"><button class="btn primary" id="rc-import">Import</button></div>
-    <p class="hint" style="color:var(--muted);margin:8px 0 0">Works with most recipe sites. You can review and edit everything before saving.</p></div>
+    <p class="hint" style="color:var(--muted);margin:8px 0 0">Works with most recipe sites. You can review and edit everything before saving. Some big sites only allow browsers — for those, use <a href="#" id="rc-goto-bm">Save from your browser</a>.</p></div>
+    ${browserImportPanel()}
     <div class="row" style="margin-bottom:12px"><input type="search" id="rc-filter" placeholder="Search ${rs.length} recipe${rs.length === 1 ? '' : 's'}" style="max-width:340px"></div>
     <div class="rc-grid" id="rc-grid">${rs.map(r => {
       const planned = DB.meals.filter(m => m.recipeId === r.id && m.date >= ymd(new Date())).length;
@@ -743,10 +803,17 @@ SECTIONS.recipes = c => {
     const url = $('#rc-url').value.trim(); if (!url) return toast('Paste a link first', true);
     $('#rc-import').disabled = true; $('#rc-import').textContent = 'Importing…';
     try { const r = await api('POST', '/api/recipes/import', { url: /^https?:/i.test(url) ? url : 'https://' + url }); editRecipe(r, true); }
-    catch (e) { toast(e.message, true); }
+    catch (e) {
+      if (/saved from a web browser/.test(e.message)) {
+        const p = $('#bm-panel'); p.scrollIntoView({ behavior: 'smooth', block: 'start' }); p.classList.add('flash');
+        setTimeout(() => p.classList.remove('flash'), 2500);
+        toast('That site only allows browsers — use “Save to Prisma Sky” from the recipe page', true);
+      } else toast(e.message, true);
+    }
     finally { $('#rc-import').disabled = false; $('#rc-import').textContent = 'Import'; }
   };
   $('#rc-import').onclick = doImport;
+  wireBrowserImportPanel(c);
   $('#rc-url').onkeydown = e => { if (e.key === 'Enter') doImport(); };
   $('#rc-filter').oninput = e => { const q = e.target.value.toLowerCase(); $$('.rc-card', c).forEach(x => x.style.display = x.dataset.t.includes(q) ? '' : 'none'); };
   $$('.rc-card', c).forEach(el => el.onclick = async () => editRecipe(await api('GET', '/api/recipes/' + el.dataset.id), false));
@@ -818,6 +885,8 @@ async function start() {
     const s = await api('GET', '/api/admin/session');
     if (!s.loggedIn) return showLogin();
     await reload();
+    APP_VERSION = s.version || '';
+    if (APP_VERSION) $('#app-ver').textContent = 'Prisma Sky v' + APP_VERSION + ' · What’s new ↗';
     $('#shell').classList.remove('hidden');
     render();
     if (!s.passwordSet) toast('Tip: set ADMIN_PASSWORD in docker-compose.yml to protect this console');

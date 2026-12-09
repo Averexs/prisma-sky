@@ -2,10 +2,33 @@
 
 # Prisma Sky
 
-A self-hosted, Skylight-style family wall calendar and dashboard. It's built to turn an **old iPad** into a full-screen family hub. It runs in **Docker**, and you set up everything from a **web admin console**.
+<p align="center">
+  <a href="https://github.com/Averexs/prisma-sky/releases/latest"><img src="https://img.shields.io/github/v/release/Averexs/prisma-sky?label=version&color=5b7cfa" alt="Latest version"></a>
+  <a href="https://github.com/Averexs/prisma-sky/actions/workflows/docker.yml"><img src="https://github.com/Averexs/prisma-sky/actions/workflows/docker.yml/badge.svg" alt="Docker image build"></a>
+</p>
 
-- **Dashboard (iPad):** `http://<server-ip>:8080/`
+A self-hosted, Skylight-style family wall calendar and dashboard. It's built to turn an **old iPad** into a full-screen family hub, and it works on your **iPhone** too. It runs in **Docker**, and you set up everything from a **web admin console**.
+
+- **Dashboard (iPad / iPhone):** `http://<server-ip>:8080/`
 - **Admin console:** `http://<server-ip>:8080/admin`
+
+<p align="center"><img src="docs/screenshots/ipad-home.png" alt="Prisma Sky home screen on an iPad: clock, weather, countdowns, upcoming events, today's chores, meals, a photo frame and the grocery list" width="900"></p>
+
+## Screenshots
+
+| Calendar (week) | Chore chart |
+|---|---|
+| <img src="docs/screenshots/ipad-calendar.png" alt="Week calendar with color-coded events per family member"> | <img src="docs/screenshots/ipad-chores.png" alt="Chore chart with a column per family member, routines and stars"> |
+| **Meal plan** | **Recipes** |
+| <img src="docs/screenshots/ipad-meals.png" alt="Weekly meal plan grid with recipes"> | <img src="docs/screenshots/ipad-recipe.png" alt="Recipe view with servings, ingredients and steps"> |
+
+**On iPhone:** the same dashboard switches to a phone layout automatically.
+
+<p align="center"><img src="docs/screenshots/iphone.png" alt="Prisma Sky on iPhone: home, month calendar, a recipe, and the meal plan" width="900"></p>
+
+**Admin console:** drag-and-drop home screen editor, plus settings for everything else.
+
+<p align="center"><img src="docs/screenshots/admin-layout.png" alt="Admin console layout editor" width="900"></p>
 
 ## Features
 
@@ -58,6 +81,8 @@ docker compose up -d
 3. Open `http://<server-ip>:8080/admin` to set things up, then `http://<server-ip>:8080/` on the iPad.
 
 **Update to the latest version:** `docker compose pull && docker compose up -d`
+
+**Pin a version** (optional): use a version tag such as `ghcr.io/averexs/prisma-sky:1.3.0` instead of `:latest`. See [Releases](https://github.com/Averexs/prisma-sky/releases) or [CHANGELOG.md](CHANGELOG.md) for what changed. The version you are running is shown at the bottom of the admin console's menu.
 
 **Build from source instead:** clone the repo and run `docker compose -f docker-compose.build.yml up -d --build`.
 
@@ -112,6 +137,7 @@ Assign each calendar to a family member to color-code it. Subscribed calendars a
 
 Open the **Recipes** tab on the iPad or phone (or **Admin → Recipes**) and tap **＋ Add**:
 
+- **Save from your browser:** some big recipe sites only allow real web browsers to read their pages, so a direct import is refused. Open the recipe in Safari or Chrome and tap the **Save to Prisma Sky** bookmark instead. It sends the page you are viewing to Prisma Sky for review. Set it up once under **Admin → Recipes → Save from your browser** (there's a draggable button for computers, a copy-and-paste version for iPhone/iPad, and optional steps for an iPhone Share-menu Shortcut).
 - **Import from a website:** paste a recipe link. Prisma Sky reads the recipe details most sites publish for search engines (name, photo, ingredients, steps, times, servings), shows them for review, and saves a copy including the photo. Sites that block automated access, or have no recipe data, fall back to manual entry with the title and photo filled in.
 - **Type in a recipe:** one ingredient or step per line. Start a line with `## ` to make a section heading (e.g. `## Sauce`).
 

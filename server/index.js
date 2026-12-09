@@ -18,6 +18,7 @@ if (recipes.migrate(store.get())) store.saveNow();
 const PORT = parseInt(process.env.PORT || '8080', 10);
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const PUBLIC = path.join(__dirname, '..', 'public');
+const VERSION = require('../package.json').version;
 
 // Session secret persists in the data dir so logins survive restarts.
 const secretFile = path.join(store.DATA_DIR, '.session-secret');
@@ -118,7 +119,7 @@ app.use('/', express.static(path.join(PUBLIC, 'tablet'), {
 }));
 
 // ---------- tablet (read) ----------
-app.get('/api/health', (req, res) => res.json({ ok: true }));
+app.get('/api/health', (req, res) => res.json({ ok: true, version: VERSION }));
 app.get('/api/version', (req, res) => res.json({ version: db().version, serverTime: Date.now() }));
 app.get('/api/state', (req, res) => res.json(publicState()));
 
@@ -338,6 +339,20 @@ app.post('/api/recipes/import', editingAllowed('recipes'), async (req, res) => {
   try { res.json(await recipes.importFromUrl(req.body.url)); }
   catch (e) { bad(res, e.message || 'Import failed'); }
 });
+// Page HTML sent from the user's own browser (bookmarklet) or an iOS Shortcut.
+// With save:true (Shortcut) the recipe is saved straight away.
+app.post('/api/recipes/import-html', editingAllowed('recipes'), async (req, res) => {
+  const b = req.body || {};
+  let parsed;
+  try { parsed = recipes.importFromHtml(b.html, b.url); } catch (e) { return bad(res, e.message); }
+  if (!b.save) return res.json(parsed);
+  const data = Object.assign({}, parsed, { imageUrl: parsed.image, image: '' });
+  const r = recipes.normalize(data, { id: uid(), createdAt: Date.now() });
+  await applyRecipeImage(r, data);
+  db().recipes.push(r); store.touch();
+  res.json({ ok: true, id: r.id, title: r.title, complete: parsed.complete,
+    message: (parsed.complete ? 'Saved “' : 'Saved “') + r.title + (parsed.complete ? '” to Prisma Sky' : '” — no ingredient list was found, add it in Prisma Sky') });
+});
 app.post('/api/recipes', editingAllowed('recipes'), async (req, res) => {
   const b = req.body || {};
   const r = recipes.normalize(b, { id: uid(), createdAt: Date.now() });
@@ -408,7 +423,7 @@ app.delete('/api/notes/:id', editingAllowed('notes'), (req, res) => {
 });
 
 // ---------- admin ----------
-app.get('/api/admin/session', (req, res) => res.json({ loggedIn: isAdmin(req), passwordSet: !!ADMIN_PASSWORD }));
+app.get('/api/admin/session', (req, res) => res.json({ loggedIn: isAdmin(req), passwordSet: !!ADMIN_PASSWORD, version: VERSION }));
 
 const loginAttempts = {};
 app.post('/api/admin/login', (req, res) => {
@@ -585,7 +600,7 @@ setInterval(() => {
 }, 24 * 3600 * 1000);
 
 app.listen(PORT, () => {
-  console.log('Prisma Sky running on http://0.0.0.0:' + PORT);
+  console.log('Prisma Sky v' + VERSION + ' running on http://0.0.0.0:' + PORT);
   console.log('  Dashboard:  http://<server-ip>:' + PORT + '/');
   console.log('  Admin:      http://<server-ip>:' + PORT + '/admin');
   if (!ADMIN_PASSWORD) console.log('  ⚠  ADMIN_PASSWORD is not set — the admin console is open to anyone on your network.');

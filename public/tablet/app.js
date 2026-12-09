@@ -1351,7 +1351,7 @@
   function recipeAddChooser() {
     var body = '<div class="rc-choose"><div class="fld"><label>Import from a website</label>' +
       '<div class="rc-url"><input type="url" id="f-rurl" placeholder="Paste a recipe link (https://…)" autocomplete="off" autocapitalize="off" autocorrect="off"><span class="btn primary" data-a="rc-import" data-keepfocus="1">Import</span></div>' +
-      '<div class="hint">Works with most recipe sites (they publish recipe details for search engines).</div></div>' +
+      '<div class="hint">Works with most recipe sites. Site blocked? <span class="link" data-a="rc-help">Save it from your browser instead ›</span></div></div>' +
       '<div class="rc-or">or</div><div style="text-align:center"><span class="btn" data-a="rc-manual">✍️ Type in a recipe</span></div></div>';
     openModal({ title: 'Add a recipe', body: body });
   }
@@ -1442,6 +1442,65 @@
     openModal({ title: 'Add to shopping list', body: body, buttons: [{ label: 'Cancel', a: 'modal-close' }, { label: 'Add items', a: 'rc-tolist-save', cls: 'primary', x: id }] });
   }
 
+  // ---- Saving recipes from the user's own browser ----------------------------
+  // Big recipe sites only allow real browser visits, so the "Save to Prisma Sky"
+  // bookmarklet sends us the page the user already has open in their browser.
+  function bookmarkletCode() {
+    var H = location.protocol + '//' + location.host;
+    return "javascript:(function(){var H='" + H + "',w=window.open(H+'/#import','prismasky');" +
+      "if(!w){alert('Please allow pop-ups for this site, then tap Save to Prisma Sky again.');return}" +
+      "var d={type:'prisma-sky-import',html:document.documentElement.outerHTML,url:location.href},n=0," +
+      "t=setInterval(function(){try{w.postMessage(d,H)}catch(e){}if(++n>60)clearInterval(t)},500);" +
+      "window.addEventListener('message',function(e){if(e.origin===H&&e.data==='prisma-sky-received')clearInterval(t)})})();";
+  }
+  function copyText(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.top = '-1000px';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    return ok;
+  }
+  function browserImportHelp(url) {
+    var body = '<p><b>This website only lets a web browser read its recipes</b>, so Prisma Sky can’t download it directly. Big sites do this to block automated downloads.</p>' +
+      '<p>Instead, open the recipe in Safari or Chrome and tap a <b>“Save to Prisma Sky”</b> bookmark. It sends the page you are looking at to Prisma Sky, where you can review and save it.</p>' +
+      '<div class="fld"><label>Set up the bookmark on iPhone / iPad (once)</label><ol class="help-steps">' +
+      '<li>Tap <b>Copy bookmark code</b> below.</li>' +
+      '<li>In Safari, bookmark any page (Share → Add Bookmark), name it <b>Save to Prisma Sky</b>.</li>' +
+      '<li>Open Bookmarks, tap <b>Edit</b>, choose that bookmark and replace its address with the copied code.</li>' +
+      '<li>On a recipe page, open Bookmarks and tap <b>Save to Prisma Sky</b>.</li></ol></div>' +
+      '<p class="muted">On a computer, open the admin console → Recipes and drag the button to your bookmarks bar.</p>' +
+      (url ? '<p class="muted ellipsis">Recipe: ' + esc(url) + '</p>' : '');
+    openModal({ title: 'Save this recipe from your browser', body: body, buttons: [
+      { label: 'Type it in', a: 'rc-manual', left: true }, { label: 'Close', a: 'modal-close' }, { label: '📋 Copy bookmark code', a: 'rc-copy-bm', cls: 'primary' }] });
+  }
+  A['rc-copy-bm'] = function () {
+    if (copyText(bookmarkletCode())) toast('Copied — now paste it into the bookmark’s address');
+    else openModal({ title: 'Copy this code', body: '<p>Select all of this and copy it:</p><textarea class="bm-code" readonly>' + esc(bookmarkletCode()) + '</textarea>', buttons: [{ label: 'Done', a: 'modal-close', cls: 'primary' }] });
+  };
+  A['rc-help'] = function () { browserImportHelp(''); };
+  var lastImport = { key: '', at: 0 };
+  function onImportMessage(e) {
+    var d = e.data;
+    if (!d || typeof d !== 'object' || d.type !== 'prisma-sky-import' || typeof d.html !== 'string') return;
+    try { if (e.source) e.source.postMessage('prisma-sky-received', e.origin && e.origin !== 'null' ? e.origin : '*'); } catch (x) {}
+    var key = d.url + '|' + d.html.length;
+    if (key === lastImport.key && Date.now() - lastImport.at < 30000) return; // repeated sends
+    lastImport = { key: key, at: Date.now() };
+    if (!S.data) return;
+    if (!canEditRecipes()) { toast('Adding recipes from the tablet is turned off'); return; }
+    S.page = 'recipes'; RC.open = null; render();
+    toast('Reading the recipe…');
+    req('POST', '/api/recipes/import-html', { html: d.html, url: d.url }, function (err, r) {
+      clearTimeout(toastTimer); $('toast').className = '';
+      if (err) { toast('⚠️ ' + err); return; }
+      closeModal();
+      recipeForm(r, true);
+      if (!r.complete) toast('No ingredient list was found on that page — please add it');
+    });
+  }
+  window.addEventListener('message', onImportMessage, false);
+
   A['rc-add'] = recipeAddChooser;
   A['rc-manual'] = function () { closeModal(); recipeForm({}, true); };
   A['rc-import'] = function () {
@@ -1450,6 +1509,7 @@
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
     toast('Importing…');
     req('POST', '/api/recipes/import', { url: url }, function (err, r) {
+      if (err && /saved from a web browser/.test(err)) { clearTimeout(toastTimer); $('toast').className = ''; closeModal(); browserImportHelp(url); return; }
       if (err) { toast('⚠️ ' + err); return; }
       closeModal();
       clearTimeout(toastTimer); $('toast').className = '';
@@ -2071,6 +2131,11 @@
       setInterval(loadWeather, 15 * 60000);
       setInterval(function () { loadEvents(true); }, 10 * 60000);
       setTimeout(poll, 8000);
+      if (location.hash === '#import') {
+        S.page = 'recipes'; render();
+        toast('Waiting for the recipe from your browser…');
+        try { history.replaceState(null, '', location.pathname); } catch (x) {}
+      }
       // Tell the server which emoji this iPad can display (used by the admin's emoji picker).
       setTimeout(function () {
         var v = deviceEmojiVersion();
