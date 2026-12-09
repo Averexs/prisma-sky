@@ -17,7 +17,8 @@ A self-hosted, Skylight-style family wall calendar and dashboard. It's built to 
 | Family profiles | ✅ Name, emoji avatar, color, birthday (birthdays appear on the calendar automatically) |
 | Chore chart & routines | ✅ Per-person columns, morning/afternoon/evening groups, daily/weekday/monthly/one-off, tap to complete with a celebration |
 | Rewards / stars | ✅ Chores earn stars, kids redeem rewards, optional parent PIN |
-| Meal planning | ✅ Weekly grid, custom meal slots, recipe box, "add ingredients to grocery list" |
+| Meal planning | ✅ Weekly grid, custom meal slots; plan a saved recipe with one tap; "🛒 Shop" adds the whole week's ingredients to your grocery list |
+| Recipes | ✅ Import from almost any recipe website by pasting a link (or type one in), photos, tags, favorites, servings scaling, step-by-step view |
 | Lists | ✅ Grocery, to-do, any list; add from the tablet keyboard or the admin |
 | Photo frame / screensaver | ✅ Upload photos, auto-resize for old iPads, idle slideshow with clock & weather |
 | Sleep mode | ✅ Nightly dim clock, black screen or photos; auto dark theme |
@@ -71,6 +72,7 @@ Data persists in `./data` next to `docker-compose.yml`.
 | `PORT` | `8080` | Port inside the container |
 | `DATA_DIR` | `/data` | Where `db.json` and photos live |
 | `SESSION_SECRET` | auto-generated | Signs admin login cookies |
+| `ALLOW_PRIVATE_FETCH` | `0` | Set to `1` to allow recipe import from addresses on your own network (e.g. a self-hosted Mealie/Tandoor). Off by default so the import can't be used to probe your LAN. |
 
 ### Run without Docker
 
@@ -89,6 +91,8 @@ Requires Node 18+.
 4. Optional: **Settings → Accessibility → Guided Access** to lock the iPad to the dashboard.
 5. Give your server a fixed IP (a DHCP reservation in your router) so the home-screen icon keeps working.
 
+**On your iPhone:** open the same address in Safari. The dashboard switches to a phone layout automatically (bottom tab bar, stacked screens, full-size text). Use Share → Add to Home Screen for an app icon. The admin console (`/admin`) also works on a phone, with a slide-out menu.
+
 **Compatibility:** the tablet app is plain ES5 JavaScript with no build step. It avoids CSS grid, flex `gap`, `fetch` and modern APIs, so it works on **Safari for iOS 9.3+**. That covers iPad 2/3/4, iPad mini 1–4, iPad Air 1–2 and every newer model. The layout scales with screen size and works in both landscape and portrait (in portrait, widgets stack and the tab bar moves to the bottom).
 
 > Emoji newer than your iPad's iOS version would show up as blank boxes. The emoji picker detects this automatically and only offers emoji your iPad can display.
@@ -103,6 +107,15 @@ In **Admin → Calendars → Add calendar**, paste an ICS link and click **Test 
 - School, sports-team and holiday calendars usually offer an "iCal/ICS subscribe" link.
 
 Assign each calendar to a family member to color-code it. Subscribed calendars are **read-only**. Events created on the tablet or in the admin are stored in Prisma Sky itself (Skylight's two-way Google sync needs OAuth and is not included).
+
+## Recipes
+
+Open the **Recipes** tab on the iPad or phone (or **Admin → Recipes**) and tap **＋ Add**:
+
+- **Import from a website:** paste a recipe link. Prisma Sky reads the recipe details most sites publish for search engines (name, photo, ingredients, steps, times, servings), shows them for review, and saves a copy including the photo. Sites that block automated access, or have no recipe data, fall back to manual entry with the title and photo filled in.
+- **Type in a recipe:** one ingredient or step per line. Start a line with `## ` to make a section heading (e.g. `## Sauce`).
+
+From a recipe you can **📅 Plan meal** (pick a day and meal), **🛒 Add to list** (untick what you already have), favorite it, and change servings (quantities scale automatically). In **Meals**, tap any slot to pick from your recipes. **🛒 Shop** adds every ingredient for the week's planned recipes to your grocery list, skipping items already on it.
 
 ## Customizing the dashboard
 

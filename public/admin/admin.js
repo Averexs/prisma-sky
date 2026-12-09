@@ -306,15 +306,8 @@ const COLS = {
       { k: 'recipeId', l: 'Recipe', t: 'select', o: () => [['', '—']].concat(DB.recipes.map(r => [r.id, r.title])) }, { k: 'notes', l: 'Notes', t: 'textarea' }],
     sort: (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : DB.settings.mealSlots.indexOf(a.slot) - DB.settings.mealSlots.indexOf(b.slot),
     filterRows: rows => rows.filter(m => m.date >= ymd(new Date(Date.now() - 7 * 864e5))),
-    cols: [['Date', m => esc(new Date(m.date + 'T12:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))], ['Meal', m => esc(m.slot)], ['Dish', m => esc(m.title)]],
+    cols: [['Date', m => esc(new Date(m.date + 'T12:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))], ['Meal', m => esc(m.slot)], ['Dish', m => { const r = m.recipeId && DB.recipes.find(x => x.id === m.recipeId); return (r ? esc(r.icon || '📖') + ' ' : '') + esc(m.title); }]],
     newDefaults: () => ({ date: ymd(new Date()), slot: 'Dinner' })
-  },
-  recipes: {
-    title: 'Recipe Box', icon: '📖', single: 'recipe',
-    lead: 'Saved recipes can be picked quickly when planning meals on the tablet.',
-    fields: [{ k: 'title', l: 'Recipe' }, { k: 'icon', l: 'Icon', t: 'emoji', def: '🍲' }, { k: 'url', l: 'Link', t: 'url', wide: true }, { k: 'ingredients', l: 'Ingredients (one per line)', t: 'textarea' }, { k: 'notes', l: 'Instructions / notes', t: 'textarea' }],
-    cols: [['', r => esc(r.icon)], ['Recipe', r => esc(r.title)], ['Link', r => r.url ? `<a href="${esc(r.url)}" target="_blank">open ↗</a>` : '']],
-    rowActions: r => r.ingredients ? `<button class="btn small" data-groc="${r.id}">🛒 Add ingredients to list</button>` : ''
   },
   lists: {
     title: 'Lists', icon: '📝', single: 'list',
@@ -342,8 +335,8 @@ const COLS = {
 const MENU = [
   ['Dashboard'], ['layout', '🧩', 'Home layout'], ['appearance', '🎨', 'Appearance'], ['tabs', '🗂️', 'Navigation tabs'],
   ['Family'], ['members'], ['calendars'], ['events'], ['chores'], ['rewards'],
-  ['Home'], ['meals'], ['recipes'], ['lists'], ['countdowns'], ['notes'], ['photos', '🖼️', 'Photos'],
-  ['System'], ['settings', '⚙️', 'Settings'], ['sleep', '🌙', 'Sleep & screensaver'], ['backup', '💾', 'Backup & restore'], ['setup', '📱', 'iPad setup']
+  ['Home'], ['meals'], ['recipes', '📖', 'Recipes'], ['lists'], ['countdowns'], ['notes'], ['photos', '🖼️', 'Photos'],
+  ['System'], ['settings', '⚙️', 'Settings'], ['sleep', '🌙', 'Sleep & screensaver'], ['backup', '💾', 'Backup & restore'], ['setup', '📱', 'iPad & iPhone setup']
 ];
 function renderMenu() {
   $('#menu').innerHTML = MENU.map(m => {
@@ -352,10 +345,16 @@ function renderMenu() {
     return `<a href="#${id}" class="${section === id ? 'on' : ''}"><span class="ic">${ic}</span>${esc(lab)}</a>`;
   }).join('');
 }
-window.addEventListener('hashchange', () => { section = location.hash.slice(1) || 'layout'; render(); });
+window.addEventListener('hashchange', () => { section = location.hash.slice(1) || 'layout'; render(); window.scrollTo(0, 0); $('#content').scrollTop = 0; });
+$('#menu-btn').addEventListener('click', () => document.body.classList.toggle('drawer-open'));
+$('#scrim').addEventListener('click', closeDrawer);
 
+function closeDrawer() { document.body.classList.remove('drawer-open'); }
 function render() {
+  closeDrawer();
   renderMenu();
+  const item = MENU.find(m => m[0] === section);
+  $('#top-title').textContent = item ? (COLS[section] ? COLS[section].title : item[2]) : 'Prisma Sky';
   const c = $('#content');
   if (COLS[section]) return renderCollection(section, c);
   const fn = SECTIONS[section] || SECTIONS.layout;
@@ -371,7 +370,7 @@ function renderCollection(col, c) {
   c.innerHTML = `<div class="row"><h1>${def.icon} ${esc(def.title)}</h1><span class="spacer"></span>${def.extraButtons || ''}<button class="btn primary" id="add">＋ Add ${esc(def.single)}</button></div>
     ${def.lead ? `<p class="lead">${def.lead}</p>` : '<p></p>'}
     ${rows.length ? `<table class="items"><thead><tr>${def.cols.map(x => `<th>${x[0]}</th>`).join('')}<th></th></tr></thead><tbody>
-      ${rows.map((r, i) => `<tr data-id="${r.id}">${def.cols.map(x => `<td>${x[1](r)}</td>`).join('')}<td class="act">${def.rowActions ? def.rowActions(r) : ''}
+      ${rows.map((r, i) => `<tr data-id="${r.id}">${def.cols.map(x => `<td data-label="${esc(x[0])}">${x[1](r)}</td>`).join('')}<td class="act">${def.rowActions ? def.rowActions(r) : ''}
         ${def.reorder ? `<button class="btn small ghost" data-up="${r.id}" ${i === 0 ? 'disabled' : ''}>↑</button><button class="btn small ghost" data-down="${r.id}" ${i === rows.length - 1 ? 'disabled' : ''}>↓</button>` : ''}
         <button class="btn small" data-edit="${r.id}">Edit</button></td></tr>`).join('')}</tbody></table>`
       : `<div class="panel empty">Nothing here yet. Click “Add ${esc(def.single)}”.</div>`}`;
@@ -384,7 +383,6 @@ function renderCollection(col, c) {
   });
   if (col === 'calendars') $('#cal-refresh').onclick = async () => { await run(() => api('POST', '/api/admin/calendar-refresh'), 'Calendars refreshed'); await reload(); render(); };
   if (col === 'lists') $$('[data-items]', c).forEach(b => b.onclick = () => editListItems(b.dataset.items));
-  if (col === 'recipes') $$('[data-groc]', c).forEach(b => b.onclick = () => addIngredients(b.dataset.groc));
 }
 
 function editItem(col, item) {
@@ -435,19 +433,6 @@ function editListItems(listId) {
     if (d) await api('PATCH', `/api/lists/${l.id}/items/${d}`, { done: e.target.checked });
   });
 }
-async function addIngredients(recipeId) {
-  const r = DB.recipes.find(x => x.id === recipeId);
-  if (!DB.lists.length) return toast('Create a list first', true);
-  const opts = DB.lists.map(l => `<option value="${l.id}">${esc(l.icon + ' ' + l.name)}</option>`).join('');
-  dialog('Add ingredients to a list', `<div class="f"><label>List</label><select id="g-list">${opts}</select></div><div class="f" style="margin-top:12px"><label>Ingredients</label><textarea id="g-items">${esc(r.ingredients)}</textarea></div>`, {
-    saveLabel: 'Add', onSave: async () => {
-      const lid = $('#g-list').value, lines = $('#g-items').value.split('\n').map(s => s.trim()).filter(Boolean);
-      for (const t of lines) await api('POST', `/api/lists/${lid}/items`, { text: t });
-      toast(`Added ${lines.length} item(s)`); await reload();
-    }
-  });
-}
-
 // ---------------------------------------------------------------- settings save helper
 async function saveSettings(patch, msg = 'Saved') {
   await run(() => api('PUT', '/api/admin/settings', patch), msg);
@@ -732,8 +717,100 @@ SECTIONS.setup = c => {
     <li>Open Prisma Sky and triple-click the Home (or top) button → <b>Start</b>. Kids can’t leave the app.</li>
     <li>In Guided Access options you can also set <b>Display Auto-Lock: Never</b>.</li></ul></div>
   <div class="panel"><h2>4. Night time</h2><p>Web apps can’t turn off the backlight, so use <b>Sleep & screensaver</b> to show a dim clock or a black screen at night, and optionally lower brightness with a <b>Shortcuts → Automation → Time of Day → Set Brightness</b> automation (iPadOS 13+).</p></div>
+  <div class="panel"><h2>On your iPhone</h2><p>Open <code>${esc(url)}</code> in Safari on your phone. The dashboard switches to a phone layout automatically: tabs at the bottom (extra tabs under <b>More</b>), full-size text, and screens that scroll. Tap Share → <b>Add to Home Screen</b> for an app icon. This admin console also works on a phone — use the ☰ menu at the top.</p><p class="hint" style="color:var(--muted)">The first four enabled tabs go in the phone's bottom bar, so put the ones you use most on your phone first under <a href="#tabs">Navigation tabs</a>.</p></div>
   <div class="panel"><h2>Compatibility</h2><p>The dashboard is written for Safari on iOS 9.3 and later (iPad 2/3/4, iPad mini 1–4, iPad Air 1–2 and every newer iPad). Older iOS versions may not show some newer emoji — pick classic emoji for icons on very old devices.</p></div>`;
 };
+
+// ---------------------------------------------------------------- recipes
+const fmtMins = m => { if (!m) return ''; const h = Math.floor(m / 60), mm = m % 60; return h ? `${h} hr${mm ? ' ' + mm + ' min' : ''}` : `${mm} min`; };
+const recipeThumb = r => r.image ? `<span class="rthumb" style="background-image:url('${esc(r.image)}')"></span>` : `<span class="rthumb emoji">${esc(r.icon || '🍽️')}</span>`;
+SECTIONS.recipes = c => {
+  const rs = DB.recipes.slice().sort((a, b) => a.title.localeCompare(b.title));
+  c.innerHTML = `<div class="row"><h1>📖 Recipes</h1><span class="spacer"></span><button class="btn primary" id="rc-new">＋ Type in a recipe</button></div>
+    <p class="lead">Recipes appear in the Recipes tab on the iPad and phone, can be planned as meals with one tap, and their ingredients can be sent to a shopping list.</p>
+    <div class="panel"><h2>Import from a website</h2><div class="row"><input type="url" id="rc-url" placeholder="Paste a recipe link, e.g. https://www.example.com/best-lasagna" style="flex:1;min-width:220px"><button class="btn primary" id="rc-import">Import</button></div>
+    <p class="hint" style="color:var(--muted);margin:8px 0 0">Works with most recipe sites. You can review and edit everything before saving.</p></div>
+    <div class="row" style="margin-bottom:12px"><input type="search" id="rc-filter" placeholder="Search ${rs.length} recipe${rs.length === 1 ? '' : 's'}" style="max-width:340px"></div>
+    <div class="rc-grid" id="rc-grid">${rs.map(r => {
+      const planned = DB.meals.filter(m => m.recipeId === r.id && m.date >= ymd(new Date())).length;
+      return `<div class="rc-card" data-id="${r.id}" data-t="${esc((r.title + ' ' + (r.tags || []).join(' ')).toLowerCase())}">${recipeThumb(r)}
+        <div class="rc-body"><div class="rc-t">${r.favorite ? '❤️ ' : ''}${esc(r.title)}</div>
+        <div class="rc-m">${[r.totalTime ? '⏱ ' + fmtMins(r.totalTime) : '', r.servings ? '🍽 ' + r.servings : '', (r.ingredients || []).length + ' ingredients', planned ? '📅 planned ' + planned + '×' : ''].filter(Boolean).join(' · ')}</div>
+        ${(r.tags || []).length ? `<div>${r.tags.slice(0, 4).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}</div></div>`;
+    }).join('') || '<div class="panel empty">No recipes yet — import one above or type one in.</div>'}</div>`;
+  $('#rc-new').onclick = () => editRecipe({}, true);
+  const doImport = async () => {
+    const url = $('#rc-url').value.trim(); if (!url) return toast('Paste a link first', true);
+    $('#rc-import').disabled = true; $('#rc-import').textContent = 'Importing…';
+    try { const r = await api('POST', '/api/recipes/import', { url: /^https?:/i.test(url) ? url : 'https://' + url }); editRecipe(r, true); }
+    catch (e) { toast(e.message, true); }
+    finally { $('#rc-import').disabled = false; $('#rc-import').textContent = 'Import'; }
+  };
+  $('#rc-import').onclick = doImport;
+  $('#rc-url').onkeydown = e => { if (e.key === 'Enter') doImport(); };
+  $('#rc-filter').oninput = e => { const q = e.target.value.toLowerCase(); $$('.rc-card', c).forEach(x => x.style.display = x.dataset.t.includes(q) ? '' : 'none'); };
+  $$('.rc-card', c).forEach(el => el.onclick = async () => editRecipe(await api('GET', '/api/recipes/' + el.dataset.id), false));
+};
+function editRecipe(r, isNew) {
+  const img = r.image || '';
+  let file = null, removeImage = false;
+  const fields = [
+    { k: 'title', l: 'Recipe name', wide: true }, { k: 'icon', l: 'Icon', t: 'emoji' },
+    { k: 'servings', l: 'Servings', t: 'number', min: 1 }, { k: 'prepTime', l: 'Prep (minutes)', t: 'number', min: 0 }, { k: 'cookTime', l: 'Cook (minutes)', t: 'number', min: 0 },
+    { k: 'description', l: 'Short description', t: 'textarea' },
+    { k: 'ingredientsText', l: 'Ingredients — one per line', t: 'textarea' },
+    { k: 'stepsText', l: 'Steps — one per line (start a line with ## for a section heading)', t: 'textarea' },
+    { k: 'notes', l: 'Notes', t: 'textarea' },
+    { k: 'tagsText', l: 'Tags (comma separated)', ph: 'dinner, chicken, quick' }, { k: 'url', l: 'Source link', t: 'url' }
+  ];
+  const obj = Object.assign({}, r, { ingredientsText: (r.ingredients || []).join('\n'), stepsText: (r.steps || []).join('\n'), tagsText: (r.tags || []).join(', ') });
+  const warn = isNew && r.url && r.complete === false ? '<div class="warn">Couldn’t find full recipe details on that page — fill in what’s missing.</div>' : '';
+  const dlg = dialog(isNew ? (r.url ? 'Imported recipe — review & save' : 'New recipe') : 'Edit recipe', `${warn}
+    <div class="rc-photo-row">${img ? `<span class="rthumb big" id="rc-img" style="background-image:url('${esc(img)}')"></span>` : `<span class="rthumb big emoji" id="rc-img">📷</span>`}
+      <div><label class="btn small">Choose photo<input type="file" id="rc-file" accept="image/*" hidden></label>
+      ${img ? '<button class="btn small ghost danger" id="rc-rm" type="button">Remove photo</button>' : ''}
+      <div class="hint" style="color:var(--muted);font-size:12px;margin-top:6px">${isNew && img ? 'Photo from the website will be saved with the recipe.' : 'JPEG or PNG. Large photos are resized automatically.'}</div></div></div>
+    <div class="formroot">${formHtml(fields, obj)}</div>
+    ${!isNew ? `<div class="row" style="margin-top:14px"><button class="btn small" id="rc-tolist" type="button">🛒 Add ingredients to a list</button><button class="btn small" id="rc-fav" type="button">${r.favorite ? '💔 Remove from favorites' : '❤️ Add to favorites'}</button></div>` : ''}`, {
+    saveLabel: 'Save recipe',
+    onSave: async body => {
+      const d = readForm($('.formroot', body), obj);
+      if (!String(d.title || '').trim()) { toast('Give the recipe a name', true); return false; }
+      const payload = {
+        title: d.title, icon: d.icon, servings: d.servings, prepTime: d.prepTime, cookTime: d.cookTime, description: d.description,
+        ingredients: d.ingredientsText, steps: d.stepsText, notes: d.notes, tags: d.tagsText, url: d.url,
+        source: r.source || (d.url ? (d.url.match(/^https?:\/\/(?:www\.)?([^/]+)/) || [])[1] || '' : ''), author: r.author || '', yieldText: r.yieldText || ''
+      };
+      if (isNew && r.image && /^https?:/.test(r.image) && !removeImage) payload.imageUrl = r.image;
+      if (removeImage) payload.removeImage = true;
+      const saved = await run(() => isNew ? api('POST', '/api/recipes', payload) : api('PUT', '/api/recipes/' + r.id, payload));
+      if (file) { const fd = new FormData(); fd.append('photo', file); await run(() => api('POST', `/api/recipes/${saved.id}/photo`, fd)); }
+      toast('Recipe saved'); await reload(); render();
+    },
+    onDelete: isNew ? null : async () => { await run(() => api('DELETE', '/api/recipes/' + r.id), 'Recipe deleted'); await reload(); render(); }
+  });
+  $('#rc-file', dlg).onchange = e => {
+    file = e.target.files[0]; removeImage = false;
+    if (file) { const t = $('#rc-img', dlg); t.classList.remove('emoji'); t.textContent = ''; t.style.backgroundImage = `url('${URL.createObjectURL(file)}')`; }
+  };
+  const rm = $('#rc-rm', dlg);
+  if (rm) rm.onclick = () => { removeImage = true; file = null; const t = $('#rc-img', dlg); t.style.backgroundImage = ''; t.classList.add('emoji'); t.textContent = '📷'; rm.remove(); };
+  const tl = $('#rc-tolist', dlg);
+  if (tl) tl.onclick = () => {
+    if (!DB.lists.length) return toast('Create a list first', true);
+    const groc = DB.lists.find(l => /grocer|shop/i.test(l.name)) || DB.lists[0];
+    dialog('Add ingredients to a list', `<div class="f"><label>List</label><select id="g-list">${DB.lists.map(l => `<option value="${l.id}" ${l === groc ? 'selected' : ''}>${esc((l.icon || '') + ' ' + l.name)}</option>`).join('')}</select></div>
+      <div class="f" style="margin-top:12px"><label>Ingredients (untick what you already have)</label><div class="ing-picks">${(r.ingredients || []).filter(x => !x.startsWith('## ')).map((x, i) => `<label class="check"><input type="checkbox" checked value="${esc(x)}"> ${esc(x)}</label>`).join('')}</div></div>`, {
+      saveLabel: 'Add to list', onSave: async b2 => {
+        const items = $$('.ing-picks input:checked', b2).map(x => x.value);
+        const out = await run(() => api('POST', `/api/recipes/${r.id}/to-list`, { listId: $('#g-list', b2).value, items }));
+        toast(out.added ? `Added ${out.added} item(s) to ${out.list}` : `Everything is already on ${out.list}`); await reload();
+      }
+    });
+  };
+  const fv = $('#rc-fav', dlg);
+  if (fv) fv.onclick = async () => { await run(() => api('PUT', '/api/recipes/' + r.id, { favorite: !r.favorite }), r.favorite ? 'Removed from favorites' : 'Added to favorites'); dlg.remove(); await reload(); render(); };
+}
 
 // ---------------------------------------------------------------- boot
 async function start() {

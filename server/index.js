@@ -7,11 +7,13 @@ const multer = require('multer');
 const store = require('./store');
 const calendar = require('./calendar');
 const weather = require('./weather');
+const recipes = require('./recipes');
 
 let sharp = null;
 try { sharp = require('sharp'); } catch (e) { console.warn('[photos] sharp not available, photos will not be resized'); }
 
 store.load();
+if (recipes.migrate(store.get())) store.saveNow();
 
 const PORT = parseInt(process.env.PORT || '8080', 10);
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
@@ -86,7 +88,7 @@ function publicState() {
     notes: d.notes,
     photos: d.photos.map(p => ({ id: p.id, url: '/photos/' + p.file, caption: p.caption || '', w: p.w, h: p.h })),
     meals: d.meals,
-    recipes: d.recipes.map(r => pick(r, ['id', 'title', 'icon']))
+    recipes: d.recipes.map(recipes.summary)
   };
 }
 
@@ -231,8 +233,12 @@ app.post('/api/lists/:id/clear-done', editingAllowed('lists'), (req, res) => {
 
 // Meals
 const MEAL_KEYS = ['date', 'slot', 'title', 'notes', 'url', 'recipeId', 'memberId'];
+function mealTitleFromRecipe(b) {
+  if (!b.title && b.recipeId) { const r = db().recipes.find(x => x.id === b.recipeId); if (r) b.title = r.title; }
+}
 app.post('/api/meals', editingAllowed('meals'), (req, res) => {
   const b = req.body || {};
+  mealTitleFromRecipe(b);
   if (!b.date || !b.title) return bad(res, 'Date and title required');
   const m = Object.assign({ id: uid() }, pick(b, MEAL_KEYS));
   db().meals.push(m); store.touch(); res.json(m);
@@ -240,6 +246,7 @@ app.post('/api/meals', editingAllowed('meals'), (req, res) => {
 app.put('/api/meals/:id', editingAllowed('meals'), (req, res) => {
   const m = db().meals.find(x => x.id === req.params.id);
   if (!m) return bad(res, 'Not found', 404);
+  mealTitleFromRecipe(req.body);
   Object.assign(m, pick(req.body, MEAL_KEYS)); store.touch(); res.json(m);
 });
 app.delete('/api/meals/:id', editingAllowed('meals'), (req, res) => {
@@ -285,6 +292,108 @@ app.delete('/api/events/:id', editingAllowed('events'), (req, res) => {
     d.events = d.events.filter(x => x.id !== req.params.id);
   }
   store.touch(); res.json({ ok: true });
+});
+
+// Recipes
+const recipeUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => cb(null, /^image\//.test(file.mimetype))
+});
+function findRecipe(id) { return db().recipes.find(r => r.id === id); }
+async function applyRecipeImage(r, b) {
+  if (b.removeImage) { recipes.deleteImage(r.image); r.image = ''; }
+  const url = b.imageUrl;
+  if (url && /^https?:\/\//i.test(url) && url !== r.importedImage) {
+    try {
+      const local = await recipes.downloadImage(url, r.id);
+      recipes.deleteImage(r.image);
+      r.image = local; r.importedImage = url;
+    } catch (e) { console.warn('[recipes] image download failed: ' + e.message); }
+  }
+}
+// Add ingredient lines to a list, skipping ones already on it (not yet checked off).
+function addToList(listId, lines) {
+  const d = db();
+  const l = d.lists.find(x => x.id === listId) || d.lists[0];
+  if (!l) throw new Error('Create a list first');
+  const have = new Set(l.items.filter(i => !i.done).map(i => i.text.trim().toLowerCase()));
+  let added = 0;
+  lines.forEach(t => {
+    t = String(t).trim();
+    if (!t || t.indexOf('## ') === 0 || have.has(t.toLowerCase())) return;
+    have.add(t.toLowerCase());
+    l.items.push({ id: uid(), text: t.slice(0, 200), done: false, at: Date.now() });
+    added++;
+  });
+  return { added, list: l.name, listId: l.id };
+}
+
+app.get('/api/recipes/:id', (req, res) => {
+  const r = findRecipe(req.params.id);
+  if (!r) return bad(res, 'Recipe not found', 404);
+  res.json(r);
+});
+app.post('/api/recipes/import', editingAllowed('recipes'), async (req, res) => {
+  try { res.json(await recipes.importFromUrl(req.body.url)); }
+  catch (e) { bad(res, e.message || 'Import failed'); }
+});
+app.post('/api/recipes', editingAllowed('recipes'), async (req, res) => {
+  const b = req.body || {};
+  const r = recipes.normalize(b, { id: uid(), createdAt: Date.now() });
+  r.favorite = !!b.favorite;
+  await applyRecipeImage(r, b);
+  db().recipes.push(r); store.touch(); res.json(r);
+});
+app.put('/api/recipes/:id', editingAllowed('recipes'), async (req, res) => {
+  const d = db(); const i = d.recipes.findIndex(x => x.id === req.params.id);
+  if (i < 0) return bad(res, 'Recipe not found', 404);
+  const r = recipes.normalize(req.body || {}, d.recipes[i]);
+  if (req.body.favorite !== undefined) r.favorite = !!req.body.favorite;
+  await applyRecipeImage(r, req.body || {});
+  r.updatedAt = Date.now();
+  d.recipes[i] = r;
+  // keep planned meals' titles in sync
+  d.meals.forEach(m => { if (m.recipeId === r.id) m.title = r.title; });
+  store.touch(); res.json(r);
+});
+app.delete('/api/recipes/:id', editingAllowed('recipes'), (req, res) => {
+  const d = db(); const r = findRecipe(req.params.id);
+  if (!r) return bad(res, 'Recipe not found', 404);
+  recipes.deleteImage(r.image);
+  d.recipes = d.recipes.filter(x => x.id !== r.id);
+  d.meals.forEach(m => { if (m.recipeId === r.id) m.recipeId = ''; });
+  store.touch(); res.json({ ok: true });
+});
+app.post('/api/recipes/:id/photo', editingAllowed('recipes'), recipeUpload.single('photo'), async (req, res) => {
+  const r = findRecipe(req.params.id);
+  if (!r) return bad(res, 'Recipe not found', 404);
+  if (!req.file) return bad(res, 'No image received');
+  try {
+    const local = await recipes.saveImageBuffer(req.file.buffer, r.id);
+    recipes.deleteImage(r.image); r.image = local; r.importedImage = '';
+    store.touch(); res.json(r);
+  } catch (e) { bad(res, 'Could not read that image (' + e.message + ')'); }
+});
+app.post('/api/recipes/:id/to-list', editingAllowed('lists'), (req, res) => {
+  const r = findRecipe(req.params.id);
+  if (!r) return bad(res, 'Recipe not found', 404);
+  const lines = Array.isArray(req.body.items) && req.body.items.length ? req.body.items : r.ingredients;
+  try { const out = addToList(req.body.listId, lines); store.touch(); res.json(out); }
+  catch (e) { bad(res, e.message); }
+});
+// Shopping list from the meal plan: every recipe planned between start and end (inclusive).
+app.post('/api/meals/to-list', editingAllowed('lists'), (req, res) => {
+  const d = db(), start = req.body.start, end = req.body.end;
+  if (!start || !end) return bad(res, 'start and end required');
+  const lines = [], used = [];
+  d.meals.filter(m => m.date >= start && m.date <= end && m.recipeId).forEach(m => {
+    const r = findRecipe(m.recipeId);
+    if (r && used.indexOf(r.id) === -1) { used.push(r.id); r.ingredients.forEach(x => lines.push(x)); }
+  });
+  if (!used.length) return bad(res, 'No recipes are planned for those days yet');
+  try { const out = addToList(req.body.listId, lines); store.touch(); res.json(Object.assign(out, { recipes: used.length })); }
+  catch (e) { bad(res, e.message); }
 });
 
 // Notes / message board
@@ -349,7 +458,7 @@ app.post('/api/admin/settings/reset-layout', (req, res) => {
 });
 
 // Generic CRUD for collections
-const ADMIN_COLLECTIONS = ['members', 'calendars', 'events', 'chores', 'rewards', 'meals', 'recipes', 'lists', 'countdowns', 'notes', 'redemptions'];
+const ADMIN_COLLECTIONS = ['members', 'calendars', 'events', 'chores', 'rewards', 'meals', 'lists', 'countdowns', 'notes', 'redemptions'];
 app.post('/api/admin/:col', (req, res, next) => {
   const col = req.params.col;
   if (ADMIN_COLLECTIONS.indexOf(col) === -1) return next();

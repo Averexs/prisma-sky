@@ -41,13 +41,14 @@ function defaultSettings() {
     screensaver: { enabled: true, idleMinutes: 10, intervalSeconds: 12, showClock: true, shuffle: true },
     calendarRefreshMinutes: 15,
     parentPin: '',             // optional: required to redeem rewards / delete on tablet
-    tabletEditing: { events: true, meals: true, lists: true, chores: true, notes: true },
+    tabletEditing: { events: true, meals: true, lists: true, chores: true, notes: true, recipes: true },
     tabs: [
       { id: 'home', label: 'Home', icon: '🏠', enabled: true },
       { id: 'calendar', label: 'Calendar', icon: '📅', enabled: true },
       { id: 'chores', label: 'Chores', icon: '✅', enabled: true },
       { id: 'rewards', label: 'Rewards', icon: '⭐', enabled: true },
       { id: 'meals', label: 'Meals', icon: '🍽️', enabled: true },
+      { id: 'recipes', label: 'Recipes', icon: '📖', enabled: true },
       { id: 'lists', label: 'Lists', icon: '📝', enabled: true },
       { id: 'photos', label: 'Photos', icon: '🖼️', enabled: true }
     ],
@@ -147,7 +148,12 @@ function load() {
   db.settings = mergeDefaults(defaultSettings(), db.settings);
   // Make sure any tabs added in newer versions show up.
   const defTabs = defaultSettings().tabs;
-  defTabs.forEach(t => { if (!db.settings.tabs.find(x => x.id === t.id)) db.settings.tabs.push(t); });
+  defTabs.forEach((t, i) => {
+    if (db.settings.tabs.find(x => x.id === t.id)) return;
+    // insert new tabs next to the tab that precedes them in the defaults
+    const prev = i > 0 ? db.settings.tabs.findIndex(x => x.id === defTabs[i - 1].id) : -1;
+    db.settings.tabs.splice(prev >= 0 ? prev + 1 : db.settings.tabs.length, 0, t);
+  });
   COLLECTIONS.forEach(c => { if (!Array.isArray(db[c])) db[c] = []; });
   if (!db.choreDone || typeof db.choreDone !== 'object') db.choreDone = {};
   if (!db.version) db.version = 1;
