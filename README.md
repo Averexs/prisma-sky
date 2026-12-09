@@ -1,4 +1,6 @@
-# 🌈 Prisma Sky
+<p align="center"><img src="public/icons/icon-192.png" width="120" alt="Prisma Sky logo"></p>
+
+# Prisma Sky
 
 A self-hosted, Skylight-style family wall calendar and dashboard. It's built to turn an **old iPad** into a full-screen family hub. It runs in **Docker**, and you set up everything from a **web admin console**.
 

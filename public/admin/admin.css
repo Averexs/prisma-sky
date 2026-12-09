@@ -14,7 +14,7 @@ h2 { font-size: 17px; margin: 0 0 12px; }
 /* login */
 #login { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
 .login-card { background: var(--panel); padding: 36px; border-radius: 18px; width: 340px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.08); }
-.login-card .logo { font-size: 44px; }
+.login-card .logo { width: 84px; height: 84px; border-radius: 20px; box-shadow: 0 6px 18px rgba(20,24,60,.25); }
 .login-card h1 { font-size: 20px; margin: 8px 0 20px; }
 .login-card input { width: 100%; margin-bottom: 12px; }
 .err { color: var(--danger); margin-top: 10px; min-height: 20px; }
@@ -22,7 +22,8 @@ h2 { font-size: 17px; margin: 0 0 12px; }
 /* shell */
 #shell { display: flex; height: 100%; }
 #side { width: 230px; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; flex-shrink: 0; }
-.brand { font-weight: 800; font-size: 18px; padding: 18px 18px 12px; }
+.brand { font-weight: 800; font-size: 18px; padding: 18px 18px 12px; display: flex; align-items: center; gap: 10px; }
+.brand img { width: 30px; height: 30px; border-radius: 8px; }
 #menu { flex: 1; overflow-y: auto; padding: 0 10px; }
 #menu .grp { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 14px 10px 4px; }
 #menu a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--text); text-decoration: none; font-weight: 500; }

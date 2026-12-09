@@ -102,13 +102,13 @@ app.get('/manifest.json', (req, res) => {
     start_url: '/', scope: '/', display: 'standalone', orientation: 'any',
     background_color: s.theme.background, theme_color: s.theme.background,
     icons: [
-      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }
+      { src: '/icons/icon-192.png?v=2', sizes: '192x192', type: 'image/png' },
+      { src: '/icons/icon-512.png?v=2', sizes: '512x512', type: 'image/png' }
     ]
   }));
 });
 app.get('/apple-touch-icon.png', (req, res) => res.sendFile(path.join(PUBLIC, 'icons', 'apple-touch-icon.png')));
-app.get('/favicon.ico', (req, res) => res.sendFile(path.join(PUBLIC, 'icons', 'icon-192.png')));
+app.get('/favicon.ico', (req, res) => res.sendFile(path.join(PUBLIC, 'icons', 'favicon-32.png')));
 app.use('/', express.static(path.join(PUBLIC, 'tablet'), {
   index: 'index.html', maxAge: 0,
   // Home-screen web apps on iOS cache hard; make sure updates are picked up.

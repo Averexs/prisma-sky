@@ -51,7 +51,7 @@ html, body, #app { -ms-touch-action: manipulation; touch-action: manipulation; }
   background: var(--bg); display: flex; align-items: center; justify-content: center; text-align: center;
 }
 body:not(.loading) #boot { display: none; }
-.boot-logo { font-size: 4rem; margin-bottom: 0.5rem; }
+.boot-logo { width: 6rem; height: 6rem; border-radius: 1.4rem; margin-bottom: 0.9rem; box-shadow: 0 6px 20px rgba(20,24,60,.25); }
 #boot-msg { color: var(--muted); font-size: 1.1rem; max-width: 30rem; padding: 0 1rem; }
 
 /* ---------- app shell ---------- */
