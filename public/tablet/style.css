@@ -359,6 +359,7 @@ body.portrait .lists .side { width: 11rem; }
 .lists .main { flex: 1; position: relative; }
 .lists .main .card { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
 .addrow { display: flex; padding: 0.8rem 1rem; border-bottom: 1px solid var(--line); }
+.addrow .add-btn { padding: 0.6rem 1.3rem; font-size: 1.05rem; }
 .addrow input { flex: 1; font-size: 1.1rem; padding: 0.6rem 0.8rem; border-radius: 0.8rem; border: 0; background: var(--surface2); color: var(--text); outline: none; -webkit-appearance: none; }
 
 /* ---------- photos page ---------- */

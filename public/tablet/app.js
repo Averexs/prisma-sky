@@ -895,7 +895,7 @@
     h += '</div></div><div class="main">';
     if (l) {
       h += '<div class="card" style="display:flex;flex-direction:column">';
-      if (settings().tabletEditing.lists !== false) h += '<form class="addrow" data-f="list-add" data-x="' + l.id + '"><input type="text" id="list-input" placeholder="Add to ' + esc(l.name) + '…" autocomplete="off" autocorrect="on"><button class="btn primary" type="submit">Add</button></form>';
+      if (settings().tabletEditing.lists !== false) h += '<form class="addrow" data-f="list-add" data-x="' + l.id + '" action="#"><input type="text" id="list-input" data-list="' + l.id + '" placeholder="Add to ' + esc(l.name) + '…" autocomplete="off" autocorrect="on" enterkeyhint="done"><span class="btn primary add-btn" data-a="list-add" data-x="' + l.id + '" data-keepfocus="1">Add</span></form>';
       h += '<div style="flex:1;position:relative"><div class="scroll" data-sk="list-' + l.id + '" style="padding:0 1rem 1rem">';
       var items = l.items.slice().sort(function (a, b) { return (a.done ? 1 : 0) - (b.done ? 1 : 0); });
       each(items, function (it) {
@@ -1272,7 +1272,7 @@
     if (e.touches.length > 1) { touch = null; unpress(); return; }
     var t = e.touches[0];
     var sc = scroller(e.target);
-    touch = { x: t.clientX, y: t.clientY, at: Date.now(), moved: false, sc: sc, scTop: sc ? sc.scrollTop : 0 };
+    touch = { x: t.clientX, y: t.clientY, at: Date.now(), moved: false, sc: sc, scTop: sc ? sc.scrollTop : 0, field: isField(e.target) || !!closest(e.target, 'data-f') };
     S.touching = true;
     // Visual feedback right away (iOS doesn't apply :active reliably).
     var el = closest(e.target, 'data-a');
@@ -1286,7 +1286,7 @@
       touch.moved = true; unpress();
     }
     // Stop the whole app from rubber-banding, but let real scroll areas scroll.
-    if (!touch.sc && e.cancelable) e.preventDefault();
+    if (!touch.sc && !touch.field && e.cancelable) e.preventDefault();
   }, opts(false));
 
   function endTouch() {
@@ -1308,7 +1308,7 @@
     e.preventDefault(); // cancels the delayed ghost click
     lastTouchTap = Date.now(); lastTapX = ct.clientX; lastTapY = ct.clientY;
     var ae = document.activeElement;
-    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !el.contains(ae)) ae.blur();
+    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !el.contains(ae) && !el.getAttribute('data-keepfocus')) ae.blur();
     runAction(el, target);
   }, opts(false));
   document.addEventListener('touchcancel', function () { touch = null; endTouch(); }, opts(true));
@@ -1327,25 +1327,43 @@
     var el = closest(ev.target, 'data-a');
     if (el) runAction(el, ev.target);
   }, false);
+  // Add an item to a list from the list page's input. Keeps the keyboard open
+  // so several items can be entered in a row.
+  function addListItem(lid) {
+    var input = $('list-input');
+    if (!input) return;
+    var text = input.value.replace(/^\s+|\s+$/g, '');
+    if (!text) { input.focus(); return; }
+    var l = byId(S.data.lists, lid);
+    input.value = '';
+    if (l) l.items.push({ id: 'tmp' + Date.now(), text: text, done: false });
+    req('POST', '/api/lists/' + lid + '/items', { text: text }, function (err) {
+      if (err) toast('⚠️ ' + err); else toast('Added “' + text + '”');
+      refreshState();
+    });
+    // Show it immediately without a full re-render (which would close the keyboard).
+    var sc = document.querySelector('[data-sk="list-' + lid + '"]');
+    if (sc && l) {
+      var row = document.createElement('div');
+      row.className = 'li';
+      row.innerHTML = '<span class="check" style="border-color:' + rgba(l.color || '#888', 0.5) + '">✓</span><span class="t">' + esc(text) + '</span>';
+      var firstDone = sc.querySelector('.li.done');
+      if (firstDone) sc.insertBefore(row, firstDone); else sc.appendChild(row);
+      var empty = sc.querySelector('.empty'); if (empty) empty.parentNode.removeChild(empty);
+    }
+  }
+  A['list-add'] = function (lid) { addListItem(lid); };
   document.addEventListener('submit', function (ev) {
     ev.preventDefault();
     var f = ev.target;
-    if (f.getAttribute('data-f') === 'list-add') {
-      var input = f.querySelector('input'), text = input.value.replace(/^\s+|\s+$/g, ''), lid = f.getAttribute('data-x');
-      if (!text) return;
-      var l = byId(S.data.lists, lid);
-      if (l) l.items.push({ id: 'tmp' + Date.now(), text: text, done: false });
-      input.value = '';
-      req('POST', '/api/lists/' + lid + '/items', { text: text }, function (err) { if (err) toast('⚠️ ' + err); refreshState(); });
-      // keep keyboard open for quick entry; re-render the list body only
-      var sc = document.querySelector('[data-sk="list-' + lid + '"]');
-      if (sc && l) {
-        var tmp = document.createElement('div');
-        tmp.className = 'li'; tmp.innerHTML = '<span class="check" style="border-color:' + rgba(l.color || '#888', 0.5) + '">✓</span><span class="t">' + esc(text) + '</span>';
-        var firstDone = sc.querySelector('.li.done');
-        if (firstDone) sc.insertBefore(tmp, firstDone); else sc.appendChild(tmp);
-        var empty = sc.querySelector('.empty'); if (empty) empty.parentNode.removeChild(empty);
-      }
+    if (f.getAttribute('data-f') === 'list-add') addListItem(f.getAttribute('data-x'));
+  }, false);
+  // Return / Done on the iPad keyboard
+  document.addEventListener('keydown', function (ev) {
+    var t = ev.target;
+    if ((ev.keyCode === 13 || ev.key === 'Enter') && t && t.id === 'list-input') {
+      ev.preventDefault();
+      addListItem(t.getAttribute('data-list'));
     }
   }, false);
   document.addEventListener('focusout', function () { setTimeout(function () { if (S.pendingRender) requestRender(); }, 300); }, false);
