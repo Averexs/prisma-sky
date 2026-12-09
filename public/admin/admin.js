@@ -83,8 +83,10 @@ function fieldHtml(f, obj) {
       input = `<div class="days">${DAYS.map((d, i) => `<label><input type="checkbox" data-k="${f.k}" data-t="weekdays" value="${i}" ${(v || []).includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div>`; break;
     case 'members':
       input = `<div class="days chips">${DB.members.map(m => `<label><input type="checkbox" data-k="${f.k}" data-t="members" value="${m.id}" ${(v || []).includes(m.id) ? 'checked' : ''}>${esc(m.avatar || '')} ${esc(m.name)}</label>`).join('') || '<span class="hint">Add family members first</span>'}</div>`; break;
+    case 'emoji':
+      input = emojiField(id, `data-k="${f.k}" data-t="text"`, v); break;
     default:
-      input = `<input type="${f.t === 'emoji' ? 'text' : (f.t || 'text')}" id="${id}" data-k="${f.k}" data-t="text" value="${esc(v ?? '')}" placeholder="${esc(f.ph || '')}" ${f.t === 'emoji' ? 'style="width:80px;font-size:20px" maxlength="8"' : ''}>`;
+      input = `<input type="${f.t || 'text'}" id="${id}" data-k="${f.k}" data-t="text" value="${esc(v ?? '')}" placeholder="${esc(f.ph || '')}">`;
   }
   return `<div class="f${wide}"><label for="${id}">${esc(f.l)}</label>${input}${f.hint ? `<span class="hint">${f.hint}</span>` : ''}</div>`;
 }
@@ -137,6 +139,92 @@ function dialog(title, bodyHtml, { onSave, onDelete, saveLabel = 'Save', wide } 
   const first = $('input[type=text],textarea', bg); if (first) first.focus();
   return bg;
 }
+
+// ---------------------------------------------------------------- emoji picker
+// An emoji field = a big button showing the current icon (opens the picker)
+// plus a small text box for pasting anything custom.
+function emojiField(id, attrs, v) {
+  return `<div class="emo-field"><button type="button" class="emo-btn" data-emo-for="${id}" title="Choose an emoji">${v ? esc(v) : '<span class="emo-ph">＋</span>'}</button>` +
+    `<input type="text" id="${id}" ${attrs} value="${esc(v ?? '')}" class="emo-text" placeholder="or paste" maxlength="16"></div>`;
+}
+const EMO = window.PS_EMOJI || { groups: [], tests: [] };
+const GROUP_ICONS = { 'Smileys & Emotion': '😀', 'People & Body': '👋', 'Animals & Nature': '🐶', 'Food & Drink': '🍔', 'Travel & Places': '🚗', 'Activities': '⚽', 'Objects': '💡', 'Symbols': '❤️', 'Flags': '🏁' };
+const RECENT_KEY = 'ps_recent_emoji';
+function recentEmoji() { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch (e) { return []; } }
+function pushRecent(e) { try { const r = [e].concat(recentEmoji().filter(x => x !== e)).slice(0, 24); localStorage.setItem(RECENT_KEY, JSON.stringify(r)); } catch (x) {} }
+
+function openEmojiPicker(current, onPick) {
+  const dev = DB.deviceInfo && DB.deviceInfo.emojiVersion;
+  const total = EMO.groups.reduce((n, g) => n + g.e.length, 0);
+  const supportedCount = dev ? EMO.groups.reduce((n, g) => n + g.e.filter(x => x[2] <= dev).length, 0) : total;
+  let onlyDevice = !!dev;
+  const bg = dialog('Choose an icon', `
+    <div class="emo-top">
+      <input type="text" id="emo-q" placeholder="Search ${total.toLocaleString()} emoji — e.g. dog, pizza, star, soccer…" autocomplete="off">
+      ${dev ? `<label class="check emo-dev"><input type="checkbox" id="emo-only" checked> Only emoji your iPad can show <span class="tag">${supportedCount.toLocaleString()} of ${total.toLocaleString()}</span></label>`
+            : `<span class="hint">Open the dashboard on your iPad once and this picker will hide emoji it can’t display.</span>`}
+    </div>
+    <div class="emo-cats">${EMO.groups.map((g, i) => `<button type="button" class="btn small" data-emo-cat="${i}" title="${esc(g.n)}">${GROUP_ICONS[g.n] || '•'} <span>${esc(g.n)}</span></button>`).join('')}</div>
+    <div class="emo-grid" id="emo-grid"></div>
+    <div class="emo-foot"><span id="emo-hover" class="hint">Hover an emoji to see its name</span></div>`, {});
+  bg.classList.add('emo-dlg');
+  const grid = $('#emo-grid', bg);
+  const cell = x => `<button type="button" class="emo${dev && x[2] > dev ? ' unsup' : ''}${x[0] === current ? ' cur' : ''}" data-e="${esc(x[0])}" title="${esc(x[1])}${dev && x[2] > dev ? ' — not supported on your iPad (Emoji ' + x[2] + ')' : ''}">${x[0]}</button>`;
+  const keep = x => !onlyDevice || !dev || x[2] <= dev;
+  function draw() {
+    const q = $('#emo-q', bg).value.trim().toLowerCase();
+    let h = '';
+    if (q) {
+      const words = q.split(/\s+/);
+      const hits = [];
+      EMO.groups.forEach(g => g.e.forEach(x => { if (keep(x) && words.every(w => x[1].includes(w) || g.n.toLowerCase().includes(w))) hits.push(x); }));
+      h = hits.length ? `<div class="emo-h">${hits.length} match${hits.length === 1 ? '' : 'es'}</div><div class="emo-set">${hits.map(cell).join('')}</div>` : '<div class="empty">No emoji match that search.</div>';
+    } else {
+      const rec = recentEmoji();
+      if (rec.length) h += `<div class="emo-h">Recently used</div><div class="emo-set">${rec.map(e => cell([e, 'recent', 0])).join('')}</div>`;
+      EMO.groups.forEach((g, i) => {
+        const list = g.e.filter(keep);
+        if (list.length) h += `<div class="emo-h" id="emo-g${i}">${GROUP_ICONS[g.n] || ''} ${esc(g.n)} <span class="muted">${list.length}</span></div><div class="emo-set">${list.map(cell).join('')}</div>`;
+      });
+    }
+    grid.innerHTML = h;
+    grid.scrollTop = 0;
+  }
+  draw();
+  $('#emo-q', bg).addEventListener('input', draw);
+  const only = $('#emo-only', bg);
+  if (only) only.addEventListener('change', () => { onlyDevice = only.checked; draw(); });
+  $$('[data-emo-cat]', bg).forEach(b => b.onclick = () => {
+    $('#emo-q', bg).value = ''; draw();
+    const t = $('#emo-g' + b.dataset.emoCat, bg);
+    if (t) grid.scrollTop = t.offsetTop - grid.offsetTop;
+  });
+  grid.addEventListener('mouseover', e => { const b = e.target.closest('.emo'); if (b) $('#emo-hover', bg).textContent = b.dataset.e + '  ' + b.title; });
+  grid.addEventListener('click', e => {
+    const b = e.target.closest('.emo'); if (!b) return;
+    pushRecent(b.dataset.e); onPick(b.dataset.e); bg.remove();
+  });
+  $('#emo-q', bg).focus();
+}
+// Any emoji button anywhere in the admin opens the picker for its text box.
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-emo-for]');
+  if (!btn) return;
+  e.preventDefault();
+  const input = document.getElementById(btn.dataset.emoFor);
+  openEmojiPicker(input.value, emo => {
+    input.value = emo;
+    btn.textContent = emo;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+});
+document.addEventListener('input', e => {
+  // keep the big button in sync when someone pastes into the small box
+  if (!e.target.classList.contains('emo-text')) return;
+  const btn = document.querySelector(`[data-emo-for="${e.target.id}"]`);
+  if (btn) btn.innerHTML = e.target.value ? esc(e.target.value) : '<span class="emo-ph">＋</span>';
+});
 
 // ---------------------------------------------------------------- collection definitions
 const COLS = {
@@ -526,7 +614,7 @@ SECTIONS.tabs = c => {
   const draw = () => {
     c.innerHTML = `<h1>🗂️ Navigation tabs</h1><p class="lead">Choose which screens appear in the tablet’s side bar, their order, names and icons. The first enabled tab is the start screen.</p>
       <div class="panel tabs-list">${tabs.map((t, i) => `<div class="tab-row"><input type="checkbox" data-en="${i}" ${t.enabled !== false ? 'checked' : ''}>
-        <input type="text" data-ic="${i}" value="${esc(t.icon)}" style="width:60px;font-size:18px"><input type="text" data-lb="${i}" value="${esc(t.label)}" style="width:200px">
+        ${emojiField('tab-ic-' + i, `data-ic="${i}"`, t.icon)}<input type="text" data-lb="${i}" value="${esc(t.label)}" style="width:200px">
         <span class="tag">${t.id}</span><span class="spacer"></span>
         <button class="btn small ghost" data-mv="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''}>↑</button><button class="btn small ghost" data-mv="${i}" data-d="1" ${i === tabs.length - 1 ? 'disabled' : ''}>↓</button></div>`).join('')}</div>
       <h2>Tablet permissions</h2><div class="panel formroot">${formHtml([

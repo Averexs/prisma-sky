@@ -92,6 +92,7 @@ function publicState() {
 
 // ---------- static ----------
 app.use('/photos', express.static(path.join(store.PHOTO_DIR), { maxAge: '30d', immutable: true }));
+app.use('/shared', express.static(path.join(PUBLIC, 'shared'), { maxAge: '7d' }));
 app.use('/icons', express.static(path.join(PUBLIC, 'icons'), { maxAge: '7d' }));
 app.use('/admin', express.static(path.join(PUBLIC, 'admin'), { index: 'index.html', maxAge: 0 }));
 app.get('/manifest.json', (req, res) => {
@@ -128,6 +129,20 @@ app.get('/api/events', async (req, res) => {
 });
 
 app.get('/api/weather', async (req, res) => res.json(await weather.getWeather()));
+
+// The iPad reports which emoji version it can render, so the admin's emoji
+// picker can hide or flag icons that would show as blank boxes on it.
+app.post('/api/device-info', (req, res) => {
+  const v = Number(req.body.emojiVersion);
+  if (!v || v < 1 || v > 99) return bad(res, 'Bad emojiVersion');
+  const d = db();
+  const ua = String(req.body.ua || '').slice(0, 300);
+  if (!d.deviceInfo || d.deviceInfo.emojiVersion !== v || d.deviceInfo.ua !== ua) {
+    d.deviceInfo = { emojiVersion: v, ua, at: Date.now() };
+    store.saveNow();
+  }
+  res.json({ ok: true });
+});
 
 app.post('/api/verify-pin', (req, res) => res.json({ ok: checkPin(req.body.pin) }));
 

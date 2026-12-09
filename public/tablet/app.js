@@ -934,6 +934,7 @@
   }
   function btnHtml(b) { return '<span class="btn ' + (b.cls || '') + '" data-a="' + b.a + '"' + (b.x ? ' data-x="' + esc(b.x) + '"' : '') + '>' + esc(b.label) + '</span>'; }
   function closeModal() {
+    closeEmoji();
     S.modal = null; $('modal-root').innerHTML = '';
     if (S.pendingRender) requestRender();
   }
@@ -1142,7 +1143,7 @@
   };
   A['chore-new'] = function (memberId) {
     var body = '<div class="fld"><label>Chore</label><input type="text" id="f-ct" placeholder="Unload dishwasher"></div>' +
-      '<div class="fld-row"><div class="fld"><label>Icon (emoji)</label><input type="text" id="f-ci" placeholder="🍽️" maxlength="4"></div><div class="fld"><label>Stars</label><input type="number" id="f-cs" value="1" min="0" max="100"></div></div>' +
+      '<div class="fld-row"><div class="fld"><label>Icon</label><input type="hidden" id="f-ci" value=""><span class="emo-choose" id="f-ci-prev" data-a="emo-open" data-x="f-ci"><span class="emo-ph">＋</span> Choose</span></div><div class="fld"><label>Stars</label><input type="number" id="f-cs" value="1" min="0" max="100"></div></div>' +
       '<div class="fld"><label>For</label>' + memberPicks('ch-m', [memberId], false) + '</div>' +
       '<div class="fld"><label>How often</label><span class="pick plain on" data-a="pick-one" data-g="ch-r" data-v="once">Just ' + (S.choreDate && S.choreDate !== todayStr() ? 'that day' : 'today') + '</span><span class="pick plain" data-a="pick-one" data-g="ch-r" data-v="daily">Every day</span><span class="pick plain" data-a="pick-one" data-g="ch-r" data-v="weekly">Every ' + DAYS_LONG[parseYmd(S.choreDate || todayStr()).getDay()] + '</span></div>';
     openModal({ title: 'New chore', body: body, buttons: [{ label: 'Cancel', a: 'modal-close' }, { label: 'Add', a: 'chore-save', cls: 'primary' }] });
@@ -1226,6 +1227,87 @@
   A['photo-fit'] = function () { S.photo.fit = !S.photo.fit; render(); };
   A['saver-start'] = function () { showSaver('photos'); };
   A['saver-wake'] = function () { hideSaver(); S.wokeAt = Date.now(); };
+
+  // ---- Emoji picker (touch) ------------------------------------------------
+  var EMO_ICONS = ['😀', '👋', '🐶', '🍔', '🚗', '⚽', '💡', '❤️', '🏁'];
+  var emo = { target: null, cat: 0, q: '' };
+  function deviceEmojiVersion() {
+    return window.PSEmojiSupport ? window.PSEmojiSupport.detect() : 0;
+  }
+  function loadScript(src, cb) {
+    var sc = document.createElement('script');
+    sc.src = src; sc.onload = function () { cb(); }; sc.onerror = function () { cb('fail'); };
+    document.body.appendChild(sc);
+  }
+  function withEmojiData(cb) {
+    if (window.PS_EMOJI) { cb(); return; }
+    toast('Loading emoji…');
+    loadScript('/shared/emoji-data.js?v=1', function (err) {
+      if (err || !window.PS_EMOJI) { toast('⚠️ Could not load emoji'); return; }
+      clearTimeout(toastTimer); $('toast').className = '';
+      cb();
+    });
+  }
+  function emoRoot() {
+    var r = $('emoji-root');
+    if (!r) { r = document.createElement('div'); r.id = 'emoji-root'; document.body.appendChild(r); }
+    return r;
+  }
+  function openEmoji(targetId) {
+    withEmojiData(function () {
+      emo.target = targetId; emo.q = '';
+      var groups = window.PS_EMOJI.groups, h = '';
+      h += '<div class="emo-bg" data-a="emo-bg"><div class="emo-panel"><div class="emo-hd"><h2>Choose an icon</h2>' +
+        '<input type="text" id="emo-q" placeholder="Search: dog, pizza, star…" autocomplete="off" autocorrect="off">' +
+        '<span class="btn ghost icon" data-a="emo-close">✕</span></div><div class="emo-tabs">';
+      each(groups, function (g, i) { h += '<span class="emo-tab' + (i === emo.cat ? ' on' : '') + '" data-a="emo-cat" data-x="' + i + '">' + (EMO_ICONS[i] || '•') + '</span>'; });
+      h += '</div><div class="emo-body"><div class="scroll" id="emo-grid"></div></div></div></div>';
+      emoRoot().innerHTML = h;
+      drawEmoji();
+    });
+  }
+  function drawEmoji() {
+    var grid = $('emo-grid'); if (!grid) return;
+    var groups = window.PS_EMOJI.groups, maxV = deviceEmojiVersion() || 99, h = '', count = 0;
+    var cur = emo.target && $(emo.target) ? $(emo.target).value : '';
+    function cell(x) { count++; return '<span class="emo' + (x[0] === cur ? ' cur' : '') + '" data-a="emo-pick" data-x="' + esc(x[0]) + '">' + x[0] + '</span>'; }
+    if (emo.q) {
+      var words = emo.q.toLowerCase().split(/\s+/);
+      each(groups, function (g) {
+        each(g.e, function (x) {
+          if (x[2] > maxV || count >= 400) return;
+          for (var i = 0; i < words.length; i++) if (x[1].indexOf(words[i]) === -1) return;
+          h += cell(x);
+        });
+      });
+      if (!count) h = '<div class="empty" style="padding:1rem">No emoji match “' + esc(emo.q) + '”</div>';
+    } else {
+      var g = groups[emo.cat];
+      h += '<div class="emo-gh">' + esc(g.n) + '</div>';
+      each(g.e, function (x) { if (x[2] <= maxV) h += cell(x); });
+    }
+    grid.innerHTML = h;
+    grid.scrollTop = 0;
+  }
+  function closeEmoji() { var r = $('emoji-root'); if (r) r.innerHTML = ''; emo.target = null; }
+  A['emo-open'] = function (target) { openEmoji(target); };
+  A['emo-close'] = closeEmoji;
+  A['emo-bg'] = function (x, y, el, ev) { if (ev.target === el) closeEmoji(); };
+  A['emo-cat'] = function (i) {
+    emo.cat = +i; emo.q = ''; var q = $('emo-q'); if (q) { q.value = ''; q.blur(); }
+    each(toArr(document.querySelectorAll('.emo-tab')), function (t, j) { t.className = 'emo-tab' + (j === emo.cat ? ' on' : ''); });
+    drawEmoji();
+  };
+  A['emo-pick'] = function (e) {
+    var t = emo.target && $(emo.target);
+    if (t) t.value = e;
+    var prev = $(emo.target + '-prev');
+    if (prev) prev.innerHTML = '<span class="emo-big">' + esc(e) + '</span> Change';
+    closeEmoji();
+  };
+  document.addEventListener('input', function (ev) {
+    if (ev.target && ev.target.id === 'emo-q') { emo.q = ev.target.value.replace(/^\s+|\s+$/g, ''); drawEmoji(); }
+  }, false);
 
   // ---- Tap handling -------------------------------------------------------
   // iOS Safari is unreliable with plain "click" on non-link elements: it waits
@@ -1497,6 +1579,11 @@
       setInterval(loadWeather, 15 * 60000);
       setInterval(function () { loadEvents(true); }, 10 * 60000);
       setTimeout(poll, 8000);
+      // Tell the server which emoji this iPad can display (used by the admin's emoji picker).
+      setTimeout(function () {
+        var v = deviceEmojiVersion();
+        if (v) req('POST', '/api/device-info', { emojiVersion: v, ua: navigator.userAgent });
+      }, 3000);
     });
   }
   boot();

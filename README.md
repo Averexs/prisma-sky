@@ -89,7 +89,7 @@ Requires Node 18+.
 
 **Compatibility:** the tablet app is plain ES5 JavaScript with no build step. It avoids CSS grid, flex `gap`, `fetch` and modern APIs, so it works on **Safari for iOS 9.3+**. That covers iPad 2/3/4, iPad mini 1–4, iPad Air 1–2 and every newer model. The layout scales with screen size and works in both landscape and portrait (in portrait, widgets stack and the tab bar moves to the bottom).
 
-> Tip for very old iPads: emoji newer than your iOS version show up as blank boxes. Pick classic emoji for avatars and icons.
+> Emoji newer than your iPad's iOS version would show up as blank boxes. The emoji picker detects this automatically and only offers emoji your iPad can display.
 
 ## Connecting calendars
 
@@ -109,6 +109,7 @@ Assign each calendar to a family member to color-code it. Subscribed calendars a
 - **Appearance:** theme presets, colors, light/dark/auto, font, text size, corner roundness, background photo.
 - **Navigation tabs:** show, hide, reorder, rename or re-icon the Home / Calendar / Chores / Rewards / Meals / Lists / Photos tabs.
 - **Tablet permissions:** choose which things can be edited on the tablet itself.
+- **Emoji icon picker:** every icon field (avatars, chores, rewards, lists, countdowns, recipes, tabs) opens a searchable picker with all 1,914 standard emoji. The iPad reports which emoji it can draw, and the picker hides or dims ones it can't show (older iOS versions lack newer emoji).
 
 Changes appear on the iPad within about 8 seconds, with no reload needed.
 
@@ -134,3 +135,7 @@ public/tablet/     iPad dashboard (ES5, no build step)
 public/admin/      admin console
 public/icons/      home-screen icons
 ```
+
+## Credits
+
+Emoji data from [unicode-emoji-json](https://github.com/muan/unicode-emoji-json) (MIT License, © 2019 Mu-An Chiou).
