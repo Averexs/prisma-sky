@@ -52,6 +52,7 @@ function defaultSettings() {
       { id: 'lists', label: 'Lists', icon: '📝', enabled: true },
       { id: 'photos', label: 'Photos', icon: '🖼️', enabled: true }
     ],
+    showSettingsButton: true,  // ⚙️ Settings button in the dashboard's menu (opens the admin console)
     defaultCalendarView: 'week', // month | week | day | schedule
     mealSlots: ['Breakfast', 'Lunch', 'Dinner', 'Snack'],
     layout: {

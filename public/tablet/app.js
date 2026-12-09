@@ -392,9 +392,11 @@
     slideTick(true);
   }
   function navTabs() { return filter(settings().tabs, function (t) { return t.enabled !== false; }); }
+  function showSettingsBtn() { return settings().showSettingsButton !== false; }
+  var SETTINGS_BTN = '<div class="nav-btn nav-settings" data-a="open-admin"><span class="ni">⚙️</span><span class="nl">Settings</span></div>';
   function renderNav() {
-    var h = '', tabs = navTabs();
-    if (S.phone && tabs.length > 5) {
+    var h = '', tabs = navTabs(), extra = showSettingsBtn() ? 1 : 0;
+    if (S.phone && tabs.length + extra > 5) {
       var main = tabs.slice(0, 4), more = tabs.slice(4);
       var inMore = !!find(more, function (t) { return t.id === S.page; });
       each(main, function (t) { h += navBtn(t); });
@@ -403,8 +405,14 @@
       $('nav').innerHTML = h;
       return;
     }
+    if (S.phone) {
+      each(tabs, function (t) { h += navBtn(t); });
+      if (extra) h += SETTINGS_BTN;
+      $('nav').innerHTML = h;
+      return;
+    }
     each(tabs, function (t) { h += navBtn(t); });
-    h += '<div class="nav-spacer"></div><div class="nav-clock js-time-s"></div>';
+    h += '<div class="nav-spacer"></div>' + (extra ? SETTINGS_BTN : '') + '<div class="nav-clock js-time-s"></div>';
     $('nav').innerHTML = h;
   }
 
@@ -1701,9 +1709,13 @@
   A['nav-more'] = function () {
     var more = navTabs().slice(4), body = '<div class="more-list">';
     each(more, function (t) { body += '<div class="more-row' + (S.page === t.id ? ' on' : '') + '" data-a="more-go" data-x="' + t.id + '"><span class="ni">' + esc(t.icon) + '</span><span>' + esc(t.label) + '</span><span class="go">›</span></div>'; });
+    if (showSettingsBtn()) body += '<div class="more-row" data-a="open-admin"><span class="ni">⚙️</span><span>Settings</span><span class="go">›</span></div>';
     openModal({ title: 'More', body: body + '</div>' });
   };
   A['more-go'] = function (x) { closeModal(); A.nav(x); };
+  // Opens the admin console in the same window (a home-screen app has no tabs);
+  // the admin then shows "← Back to dashboard".
+  A['open-admin'] = function () { closeModal(); location.href = '/admin/?from=dashboard'; };
   A['cal-select'] = function (x) { S.cal.date = parseYmd(x); render(); };
   A['cal-view'] = function (x) { S.cal.view = x; render(); };
   A['cal-today'] = function () { S.cal.date = new Date(); render(); };

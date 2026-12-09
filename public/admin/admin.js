@@ -31,6 +31,21 @@ async function run(fn, okMsg) {
   catch (e) { toast(e.message, true); throw e; }
 }
 
+// ---------------------------------------------------------------- back to the dashboard
+// Opened from the dashboard's ⚙️ Settings button, or running as a home-screen
+// app (no browser tabs): dashboard links go back in the same window.
+(function () {
+  const fromDash = /[?&]from=dashboard\b/.test(location.search) || sessionStorage.getItem('ps_from_dash') === '1';
+  const standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  if (fromDash) try { sessionStorage.setItem('ps_from_dash', '1'); } catch (e) {}
+  if (/[?&]from=dashboard\b/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+  if (!fromDash && !standalone) return;
+  document.querySelectorAll('a[href="/"]').forEach(a => {
+    a.removeAttribute('target');
+    a.textContent = a.classList.contains('top-open') ? '← Dashboard' : '← Back to dashboard';
+  });
+})();
+
 // ---------------------------------------------------------------- auth
 function showLogin() { $('#shell').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#login-pw').focus(); }
 $('#login-form').addEventListener('submit', async e => {
@@ -608,10 +623,11 @@ SECTIONS.tabs = c => {
         { k: 'tabletEditing.chores', l: 'Check off & add chores', t: 'checkbox' },
         { k: 'tabletEditing.meals', l: 'Plan meals', t: 'checkbox' },
         { k: 'tabletEditing.lists', l: 'Edit lists', t: 'checkbox' },
-        { k: 'tabletEditing.notes', l: 'Post messages', t: 'checkbox' }], DB.settings)}</div>
+        { k: 'tabletEditing.notes', l: 'Post messages', t: 'checkbox' },
+        { k: 'showSettingsButton', l: 'Show ⚙️ Settings button (opens this admin console)', t: 'checkbox', def: true }], DB.settings)}</div>
       <button class="btn primary" id="save">Save</button>`;
     $$('[data-mv]', c).forEach(b => b.onclick = () => { sync(); const i = +b.dataset.mv, j = i + +b.dataset.d;[tabs[i], tabs[j]] = [tabs[j], tabs[i]]; draw(); });
-    $('#save').onclick = async () => { sync(); const te = readForm($('.formroot', c), {}).tabletEditing; await saveSettings({ tabs, tabletEditing: te }); };
+    $('#save').onclick = async () => { sync(); const f = readForm($('.formroot', c), {}); await saveSettings({ tabs, tabletEditing: f.tabletEditing, showSettingsButton: f.showSettingsButton !== false }); };
   };
   const sync = () => tabs.forEach((t, i) => { t.enabled = $(`[data-en="${i}"]`).checked; t.icon = $(`[data-ic="${i}"]`).value; t.label = $(`[data-lb="${i}"]`).value; });
   draw();

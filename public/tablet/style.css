@@ -688,3 +688,8 @@ body.phone .rc-actions .btn { flex: 1; margin: 0 0.25rem; padding: 0.7rem 0.3rem
 @-webkit-keyframes spin { to { -webkit-transform: rotate(360deg); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 .rc-warn .why { margin-top: 0.4rem; font-size: 0.78rem; font-weight: 600; opacity: 0.75; word-wrap: break-word; }
+
+/* ⚙️ Settings button in the side menu */
+#nav .nav-settings { opacity: 0.7; }
+#nav .nav-settings .ni { font-size: 1.35rem; }
+body.portrait:not(.phone) #nav .nav-settings { flex: 0 0 auto; padding-left: 0.6rem; padding-right: 0.6rem; }

@@ -4,6 +4,13 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.5.0 — 2026-12-09
+
+### Added
+- **⚙️ Settings button** in the dashboard's menu that opens the admin console: at the bottom of the iPad side menu, and in the iPhone's bottom bar (or under "More" when the bar is full).
+- When the admin console is opened from the dashboard, or from a home-screen app, its dashboard links read "← Back to dashboard" and return in the same window.
+- Admin → Navigation tabs → "Show ⚙️ Settings button" to hide the button (the admin console stays password-protected either way).
+
 ## 1.4.3 — 2026-12-09
 
 ### Fixed
