@@ -687,3 +687,4 @@ body.phone .rc-actions .btn { flex: 1; margin: 0 0.25rem; padding: 0.7rem 0.3rem
 .spin { width: 1.2rem; height: 1.2rem; margin-right: 0.6rem; border-radius: 50%; border: 3px solid var(--surface2); border-top-color: var(--accent); -webkit-animation: spin 0.9s linear infinite; animation: spin 0.9s linear infinite; flex-shrink: 0; }
 @-webkit-keyframes spin { to { -webkit-transform: rotate(360deg); } }
 @keyframes spin { to { transform: rotate(360deg); } }
+.rc-warn .why { margin-top: 0.4rem; font-size: 0.78rem; font-weight: 600; opacity: 0.75; word-wrap: break-word; }

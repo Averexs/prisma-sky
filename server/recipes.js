@@ -15,7 +15,24 @@ try { sharp = require('sharp'); } catch (e) {}
 const RECIPE_DIR = path.join(store.PHOTO_DIR, 'recipes');
 fs.mkdirSync(RECIPE_DIR, { recursive: true });
 
-const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
+// Prisma Sky identifies itself honestly. (Earlier versions claimed to be Safari;
+// some site protections block requests whose browser claim doesn't add up.)
+const VERSION = require('../package.json').version;
+const UA = 'Mozilla/5.0 (compatible; PrismaSky/' + VERSION + '; recipe import; +https://github.com/Averexs/prisma-sky)';
+
+// Name the protection service behind a refusal, when its headers make that clear.
+function protectionName(h, body) {
+  const get = k => String((h.get ? h.get(k) : h[k]) || '').toLowerCase();
+  const server = get('server'), cookies = get('set-cookie');
+  if (get('cf-ray') || server.includes('cloudflare')) return 'Cloudflare';
+  if (get('x-sucuri-id') || server.includes('sucuri')) return 'Sucuri';
+  if (get('x-datadome') || cookies.includes('datadome')) return 'DataDome';
+  if (server.includes('akamai') || get('akamai-grn')) return 'Akamai';
+  if (get('x-iinfo') || cookies.includes('incap_ses')) return 'Imperva';
+  if (cookies.includes('_px') || get('x-px')) return 'HUMAN (PerimeterX)';
+  if (/wordfence/i.test(String(body || '').slice(0, 20000))) return 'Wordfence';
+  return '';
+}
 const MAX_PAGE = 6 * 1024 * 1024;
 const MAX_IMAGE = 15 * 1024 * 1024;
 
@@ -64,8 +81,11 @@ async function fetchLimited(url, maxBytes, accept) {
       continue;
     }
     if (!res.ok) {
-      if (res.status === 403 || res.status === 429 || res.status === 503) throw Object.assign(new Error(BLOCKED_MSG), { blocked: true });
-      throw new Error('The website answered with HTTP ' + res.status);
+      let body = ''; try { body = (await res.text()).slice(0, 20000); } catch (e) {}
+      const prot = protectionName(res.headers, body);
+      const detail = 'HTTP ' + res.status + (prot ? ' from ' + prot : '');
+      if (res.status === 403 || res.status === 429 || res.status === 503 || res.status === 401) throw Object.assign(new Error(BLOCKED_MSG), { blocked: true, detail });
+      throw Object.assign(new Error('The website answered with HTTP ' + res.status), { detail });
     }
     const reader = res.body.getReader();
     const chunks = []; let size = 0;
@@ -287,42 +307,53 @@ function extractUrl(input) {
 
 async function importFromUrl(input) {
   const url = extractUrl(input);
+  const trace = [];
+  const fail = (msg, extra) => Object.assign(new Error(msg), extra || {}, { details: trace.join(' · ') });
   let html = null, finalUrl = url, blocked = false, r = null;
   // 1. Quick direct download (works for most sites).
   try {
     const page = await fetchLimited(url, MAX_PAGE, 'text/html,application/xhtml+xml,*/*;q=0.8');
     html = page.buffer.toString('utf8'); finalUrl = page.url;
     r = parseRecipeHtml(html, finalUrl);
+    trace.push('Direct download: OK, ' + (r.complete ? 'recipe found' : 'no recipe data on the page'));
     if (r.complete) return r;
   } catch (e) {
-    if (!e.blocked && !browser.available()) throw e;
-    if (!e.blocked && /local network|web address|Only http/i.test(e.message)) throw e;
+    trace.push('Direct download: ' + (e.detail || e.message));
+    if (!e.blocked && !browser.available()) throw fail(e.message);
+    if (!e.blocked && /local network|web address|Only http/i.test(e.message)) throw fail(e.message);
     blocked = !!e.blocked;
   }
+  if (!browser.available()) trace.push('Browser: not available' + (process.env.BROWSER_IMPORT === '0' ? ' (BROWSER_IMPORT=0)' : ''));
   if (browser.available()) {
     // 2. No structured data: read the Ingredients / Instructions sections.
     if (html && r) {
       const clip = await browser.clipHtml(html, finalUrl).catch(() => null);
       applyClip(r, clip);
-      if (r.complete && r.ingredients.length) return r;
+      if (r.complete && r.ingredients.length) { trace.push('Read from page sections'); return r; }
     }
     // 3. Open the page in a real browser (runs its JavaScript).
     let page = null;
     try {
-      page = await browser.render(finalUrl, { isPrivateIp, allowPrivate: process.env.ALLOW_PRIVATE_FETCH === '1' });
+      page = await browser.render(finalUrl, { isPrivateIp, protectionName, allowPrivate: process.env.ALLOW_PRIVATE_FETCH === '1' });
     } catch (e) {
-      if (!r) throw e;
+      trace.push('Browser: ' + e.message);
+      if (!r) throw fail(e.message);
     }
-    if (page && page.blocked) blocked = true;
-    else if (page && page.html) {
+    if (page && page.blocked) {
+      blocked = true;
+      trace.push('Browser: ' + (page.title ? '“' + page.title + '” page' : 'blocked') + (page.status ? ', HTTP ' + page.status : '') + (page.protection ? ' from ' + page.protection : ''));
+    } else if (page && page.html) {
       const r2 = applyClip(parseRecipeHtml(page.html, page.url), page.clip);
+      trace.push('Browser: HTTP ' + page.status + ', ' + (r2.complete ? 'recipe found' : 'no recipe found'));
       if (r2.complete || !r) r = r2;
       if (r.complete) return r;
       blocked = false;
     }
   }
-  if (blocked && !(r && r.complete)) throw Object.assign(new Error(BLOCKED_MSG), { blocked: true });
-  if (!r || (!r.complete && !r.title)) throw new Error('No recipe found on that page. Try “Paste recipe text” instead.');
+  const details = trace.join(' · ');
+  console.warn('[recipes] import failed for ' + finalUrl + ' — ' + details);
+  if (blocked && !(r && r.complete)) throw fail(BLOCKED_MSG, { blocked: true });
+  if (!r || (!r.complete && !r.title)) throw fail('No recipe found on that page. Try “Paste recipe text” instead.');
   return r;
 }
 
@@ -463,4 +494,4 @@ function summary(r) {
   };
 }
 
-module.exports = { importFromUrl, importFromHtml, parseRecipeText, extractUrl, parseRecipeHtml, downloadImage, saveImageBuffer, deleteImage, normalize, migrate, summary, isoMinutes, isPrivateIp };
+module.exports = { protectionName, importFromUrl, importFromHtml, parseRecipeText, extractUrl, parseRecipeHtml, downloadImage, saveImageBuffer, deleteImage, normalize, migrate, summary, isoMinutes, isPrivateIp };

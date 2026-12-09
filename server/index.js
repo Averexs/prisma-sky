@@ -337,7 +337,7 @@ app.get('/api/recipes/:id', (req, res) => {
 });
 app.post('/api/recipes/import', editingAllowed('recipes'), async (req, res) => {
   try { res.json(await recipes.importFromUrl(req.body.url)); }
-  catch (e) { bad(res, e.message || 'Import failed'); }
+  catch (e) { res.status(400).json({ error: e.message || 'Import failed', details: e.details || '', blocked: !!e.blocked }); }
 });
 // Page HTML sent from the user's own browser (bookmarklet) or an iOS Shortcut.
 // With save:true (Shortcut) the recipe is saved straight away.

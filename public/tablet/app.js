@@ -1538,10 +1538,11 @@
       req('POST', '/api/recipes/import', { url: t }, function (err, r) {
         addBusy(false);
         if (err) {
+          var why = r && r.details ? '<div class="why">Why: ' + esc(r.details) + '</div>' : '';
           if (/doesn’t allow apps|doesn't allow apps/.test(err)) {
-            addMessage('<b>That website doesn’t let apps read its recipes.</b> Open the recipe, select and copy the ingredients and steps, then paste them here instead of the link.');
+            addMessage('<b>That website turned Prisma Sky away.</b> Open the recipe, select and copy the ingredients and steps, then paste them here instead of the link.' + why);
             if (ta) { ta.value = ''; }
-          } else addMessage(esc(err));
+          } else addMessage(esc(err) + why);
           return;
         }
         closeModal();

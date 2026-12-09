@@ -4,6 +4,14 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.4.1 — 2026-12-09
+
+### Changed
+- Recipe import now identifies itself honestly as Prisma Sky instead of claiming to be Safari. Some sites' protection blocks requests whose browser claim doesn't add up.
+
+### Added
+- When a recipe link can't be imported, the app and admin console show **why**: what each step got back (for example "HTTP 403 from Cloudflare") and which protection service turned the request away, if it can tell. The server log records it too.
+
 ## 1.4.0 — 2026-12-09
 
 ### Added

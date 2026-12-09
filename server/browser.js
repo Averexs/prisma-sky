@@ -209,7 +209,11 @@ function render(url, opts) {
       html = await page.content();
     }
     const status = resp ? resp.status() : 0;
-    if (looksLikeChallenge(title, html)) return { blocked: true, status };
+    const protection = opts.protectionName && resp ? opts.protectionName(resp.headers(), html) : '';
+    const hasRecipe = /"@type"\s*:\s*(\[[^\]]*)?"Recipe"/.test(html);
+    if (!hasRecipe && (looksLikeChallenge(title, html) || status === 403 || status === 401 || status === 429)) {
+      return { blocked: true, status, title: String(title || '').slice(0, 80), protection };
+    }
     const clip = await page.evaluate(clipInPage).catch(() => null);
     return { html, url: page.url(), status, clip };
   }, guard));

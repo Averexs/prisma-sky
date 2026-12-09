@@ -18,7 +18,7 @@ async function api(method, url, body) {
   let data = null;
   try { data = await res.json(); } catch (e) {}
   if (res.status === 401 && url !== '/api/admin/login') { showLogin(); throw new Error('Please sign in'); }
-  if (!res.ok) throw new Error((data && data.error) || 'Error ' + res.status);
+  if (!res.ok) throw Object.assign(new Error((data && data.error) || 'Error ' + res.status), { data });
   return data;
 }
 async function reload() { DB = await api('GET', '/api/admin/db'); }
@@ -813,10 +813,11 @@ SECTIONS.recipes = c => {
       msg.textContent = 'Prisma Sky opens the page like a browser and reads the recipe. You can check everything before saving.';
       editRecipe(r, true);
     } catch (e) {
+      const why = e.data && e.data.details ? `<div style="margin-top:6px;font-size:12px">Why: ${esc(e.data.details)}</div>` : '';
       if (/doesn’t allow apps/.test(e.message)) {
-        msg.innerHTML = '<b style="color:var(--text)">That website doesn’t let apps read its recipes.</b> Open the recipe, copy the ingredients and steps, and paste them in the box above instead of the link.';
+        msg.innerHTML = '<b style="color:var(--text)">That website turned Prisma Sky away.</b> Open the recipe, copy the ingredients and steps, and paste them in the box above instead of the link.' + why;
         $('#rc-url').value = ''; $('#rc-url').focus();
-      } else { msg.textContent = e.message; }
+      } else { msg.innerHTML = esc(e.message) + why; }
     } finally { btn.disabled = false; $('#rc-busy').textContent = ''; }
   };
   $('#rc-import').onclick = doImport;
