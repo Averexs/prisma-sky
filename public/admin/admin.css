@@ -242,3 +242,7 @@ table.items td.act { text-align: right; white-space: nowrap; width: 1%; }
 
 .app-ver { display: block; text-align: center; font-size: 12px; color: var(--muted); text-decoration: none; padding-top: 2px; }
 .app-ver:hover { color: var(--accent); }
+
+details.adv > summary { cursor: pointer; }
+details.adv[open] > summary { margin-bottom: 4px; }
+#rc-url { font-size: 15px; }

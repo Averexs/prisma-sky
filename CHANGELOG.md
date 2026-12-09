@@ -4,6 +4,18 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.4.0 — 2026-12-09
+
+### Added
+- **Easier recipe import, modeled on RecipeSage.** If a quick download doesn't work, Prisma Sky now opens the recipe page in a real browser (Chromium, built into the Docker image) and reads it there. This handles recipes that only appear after the page's scripts run, and sites that refuse plain downloads.
+- **Reads recipes without a recipe card.** For pages with no structured recipe data, Prisma Sky finds the "Ingredients" and "Instructions/Directions/Method" sections on the page itself.
+- **Paste recipe text.** Copy a recipe's text from anywhere (a website, an email, a message) and paste it. Prisma Sky picks out the title, ingredients, steps, servings, times and notes, including "For the sauce:"-style sub-sections.
+- **One simple Add box** on the iPad, iPhone and admin console: paste a link, a shared message containing a link, or the recipe text. Prisma Sky works out which it is.
+
+### Changed
+- Sites that refuse apps now get a plain explanation and a suggestion to paste the text. The "Save to Prisma Sky" bookmark moved to an Advanced option.
+- The Docker image is larger (it now includes Chromium). Set `BROWSER_IMPORT=0` to turn browser import off.
+
 ## 1.3.0 — 2026-12-09
 
 ### Added

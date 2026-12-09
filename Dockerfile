@@ -6,7 +6,15 @@ LABEL org.opencontainers.image.title="Prisma Sky" \
 
 ENV NODE_ENV=production \
     PORT=8080 \
-    DATA_DIR=/data
+    DATA_DIR=/data \
+    CHROMIUM_PATH=/usr/bin/chromium
+
+# Chromium is used to open recipe pages like a real browser when importing
+# (the same approach RecipeSage uses with its Browserless container).
+# It only runs during an import. Set BROWSER_IMPORT=0 to turn it off.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends chromium fonts-liberation ca-certificates \
+ && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/*
 
 WORKDIR /app
 COPY package.json package-lock.json ./

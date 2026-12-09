@@ -97,6 +97,7 @@ Data persists in `./data` next to `docker-compose.yml`.
 | `PORT` | `8080` | Port inside the container |
 | `DATA_DIR` | `/data` | Where `db.json` and photos live |
 | `SESSION_SECRET` | auto-generated | Signs admin login cookies |
+| `BROWSER_IMPORT` | `1` | Recipe import opens pages in the built-in Chromium when needed. Set to `0` to turn this off (saves memory on very small machines). |
 | `ALLOW_PRIVATE_FETCH` | `0` | Set to `1` to allow recipe import from addresses on your own network (e.g. a self-hosted Mealie/Tandoor). Off by default so the import can't be used to probe your LAN. |
 
 ### Run without Docker
@@ -135,11 +136,14 @@ Assign each calendar to a family member to color-code it. Subscribed calendars a
 
 ## Recipes
 
-Open the **Recipes** tab on the iPad or phone (or **Admin → Recipes**) and tap **＋ Add**:
+Open the **Recipes** tab on the iPad or phone (or **Admin → Recipes**), tap **＋ Add**, and paste either:
 
-- **Save from your browser:** some big recipe sites only allow real web browsers to read their pages, so a direct import is refused. Open the recipe in Safari or Chrome and tap the **Save to Prisma Sky** bookmark instead. It sends the page you are viewing to Prisma Sky for review. Set it up once under **Admin → Recipes → Save from your browser** (there's a draggable button for computers, a copy-and-paste version for iPhone/iPad, and optional steps for an iPhone Share-menu Shortcut).
-- **Import from a website:** paste a recipe link. Prisma Sky reads the recipe details most sites publish for search engines (name, photo, ingredients, steps, times, servings), shows them for review, and saves a copy including the photo. Sites that block automated access, or have no recipe data, fall back to manual entry with the title and photo filled in.
-- **Type in a recipe:** one ingredient or step per line. Start a line with `## ` to make a section heading (e.g. `## Sauce`).
+- **A link to a recipe.** A link inside a shared message ("Check out this recipe! https://…") works too. Prisma Sky reads the recipe details most sites publish. If that doesn't work, it opens the page in a real browser built into the app (the same approach as [RecipeSage](https://github.com/julianpoy/recipesage)), lets the page finish loading, and reads the recipe there. Pages without a recipe card are read from their "Ingredients" and "Instructions" sections.
+- **The recipe's text.** Copy it from a website, an email or a message and paste it. Prisma Sky picks out the title, ingredients, steps, servings, times and notes.
+
+You always see the result before it's saved. Some sites don't allow apps to read their pages at all. For those, Prisma Sky tells you, and pasting the text works.
+
+**Advanced:** under **Admin → Recipes** there's also a "Save to Prisma Sky" bookmark that sends the page open in your own browser. You can also simply **✍️ type a recipe in**.
 
 From a recipe you can **📅 Plan meal** (pick a day and meal), **🛒 Add to list** (untick what you already have), favorite it, and change servings (quantities scale automatically). In **Meals**, tap any slot to pick from your recipes. **🛒 Shop** adds every ingredient for the week's planned recipes to your grocery list, skipping items already on it.
 

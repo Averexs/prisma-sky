@@ -678,3 +678,12 @@ body.phone .rc-actions .btn { flex: 1; margin: 0 0.25rem; padding: 0.7rem 0.3rem
 .help-steps li { margin-bottom: 0.3rem; }
 .bm-code { width: 100%; min-height: 8rem; font-family: ui-monospace, Menlo, monospace; font-size: 0.8rem; border-radius: 0.8rem; border: 0; background: var(--surface2); color: var(--text); padding: 0.6rem; -webkit-user-select: all; user-select: all; }
 .hint .link, .link { color: var(--accent); font-weight: 700; }
+
+.rc-add textarea { min-height: 7.5rem; font-size: 1.05rem; }
+.rc-add-alt { display: flex; justify-content: space-between; padding: 0.2rem 0.1rem 0.4rem; }
+.rc-add-alt .link { padding: 0.4rem 0; }
+.muted-link { color: var(--muted) !important; font-weight: 600 !important; }
+.rc-busy { display: flex; align-items: center; padding: 0.5rem 0.2rem 0.8rem; font-weight: 700; color: var(--muted); }
+.spin { width: 1.2rem; height: 1.2rem; margin-right: 0.6rem; border-radius: 50%; border: 3px solid var(--surface2); border-top-color: var(--accent); -webkit-animation: spin 0.9s linear infinite; animation: spin 0.9s linear infinite; flex-shrink: 0; }
+@-webkit-keyframes spin { to { -webkit-transform: rotate(360deg); } }
+@keyframes spin { to { transform: rotate(360deg); } }

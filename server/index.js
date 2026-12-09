@@ -344,7 +344,7 @@ app.post('/api/recipes/import', editingAllowed('recipes'), async (req, res) => {
 app.post('/api/recipes/import-html', editingAllowed('recipes'), async (req, res) => {
   const b = req.body || {};
   let parsed;
-  try { parsed = recipes.importFromHtml(b.html, b.url); } catch (e) { return bad(res, e.message); }
+  try { parsed = await recipes.importFromHtml(b.html, b.url); } catch (e) { return bad(res, e.message); }
   if (!b.save) return res.json(parsed);
   const data = Object.assign({}, parsed, { imageUrl: parsed.image, image: '' });
   const r = recipes.normalize(data, { id: uid(), createdAt: Date.now() });
@@ -352,6 +352,10 @@ app.post('/api/recipes/import-html', editingAllowed('recipes'), async (req, res)
   db().recipes.push(r); store.touch();
   res.json({ ok: true, id: r.id, title: r.title, complete: parsed.complete,
     message: (parsed.complete ? 'Saved “' : 'Saved “') + r.title + (parsed.complete ? '” to Prisma Sky' : '” — no ingredient list was found, add it in Prisma Sky') });
+});
+// Copied recipe text → recipe (for review before saving).
+app.post('/api/recipes/parse-text', editingAllowed('recipes'), (req, res) => {
+  try { res.json(recipes.parseRecipeText(req.body && req.body.text)); } catch (e) { bad(res, e.message); }
 });
 app.post('/api/recipes', editingAllowed('recipes'), async (req, res) => {
   const b = req.body || {};

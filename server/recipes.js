@@ -7,6 +7,7 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const store = require('./store');
+const browser = require('./browser');
 
 let sharp = null;
 try { sharp = require('sharp'); } catch (e) {}
@@ -47,8 +48,8 @@ async function assertPublicUrl(raw) {
 // Many large recipe sites only allow real browser visits. In that case the
 // user saves the recipe from their own browser instead (bookmarklet or iOS
 // Shortcut → importFromHtml below), which is a normal page visit by them.
-const BLOCKED_MSG = 'This website only allows recipes to be saved from a web browser. ' +
-  'Open the recipe in Safari or Chrome and use the “Save to Prisma Sky” button (set it up under Admin → Recipes → Save from your browser), or type the recipe in.';
+const BLOCKED_MSG = 'This website doesn’t allow apps like Prisma Sky to read its recipes. ' +
+  'Copy the recipe text from the page and choose “Paste recipe text” instead.';
 
 async function fetchLimited(url, maxBytes, accept) {
   let current = await assertPublicUrl(url);
@@ -263,24 +264,142 @@ function parseRecipeHtml(html, url) {
   return r;
 }
 
-async function importFromUrl(url) {
-  const page = await fetchLimited(url, MAX_PAGE, 'text/html,application/xhtml+xml,*/*;q=0.8');
-  const html = page.buffer.toString('utf8');
-  const r = parseRecipeHtml(html, page.url);
-  if (!r.complete && !r.title) throw new Error('No recipe found on that page. You can enter it manually instead.');
+// Fill gaps from the page "clipper" (headings / class names) when the page had
+// no structured recipe data.
+function applyClip(r, clip) {
+  if (!clip) return r;
+  if (!r.ingredients.length && clip.ingredients && clip.ingredients.length >= 2) { r.ingredients = clip.ingredients.map(clean).filter(Boolean); r.clipped = true; }
+  if (!r.steps.length && clip.steps && clip.steps.length) { r.steps = clip.steps.map(clean).filter(Boolean); r.clipped = true; }
+  if (!r.title && clip.title) r.title = oneLine(clip.title);
+  r.complete = !!(r.ingredients.length || r.steps.length);
   return r;
 }
 
-// Import from a page the user's own browser already opened (bookmarklet or
-// iOS Shortcut sends us the page's HTML).
-function importFromHtml(html, url) {
+// Pull the first web address out of whatever was pasted ("Check out this
+// recipe! https://…" from a share sheet works too).
+function extractUrl(input) {
+  const m = /https?:\/\/[^\s<>"']+/i.exec(String(input || ''));
+  if (m) return m[0].replace(/[),.;!?]+$/, '');
+  const t = String(input || '').trim();
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(t)) return 'https://' + t;
+  throw new Error('That doesn’t look like a web address');
+}
+
+async function importFromUrl(input) {
+  const url = extractUrl(input);
+  let html = null, finalUrl = url, blocked = false, r = null;
+  // 1. Quick direct download (works for most sites).
+  try {
+    const page = await fetchLimited(url, MAX_PAGE, 'text/html,application/xhtml+xml,*/*;q=0.8');
+    html = page.buffer.toString('utf8'); finalUrl = page.url;
+    r = parseRecipeHtml(html, finalUrl);
+    if (r.complete) return r;
+  } catch (e) {
+    if (!e.blocked && !browser.available()) throw e;
+    if (!e.blocked && /local network|web address|Only http/i.test(e.message)) throw e;
+    blocked = !!e.blocked;
+  }
+  if (browser.available()) {
+    // 2. No structured data: read the Ingredients / Instructions sections.
+    if (html && r) {
+      const clip = await browser.clipHtml(html, finalUrl).catch(() => null);
+      applyClip(r, clip);
+      if (r.complete && r.ingredients.length) return r;
+    }
+    // 3. Open the page in a real browser (runs its JavaScript).
+    let page = null;
+    try {
+      page = await browser.render(finalUrl, { isPrivateIp, allowPrivate: process.env.ALLOW_PRIVATE_FETCH === '1' });
+    } catch (e) {
+      if (!r) throw e;
+    }
+    if (page && page.blocked) blocked = true;
+    else if (page && page.html) {
+      const r2 = applyClip(parseRecipeHtml(page.html, page.url), page.clip);
+      if (r2.complete || !r) r = r2;
+      if (r.complete) return r;
+      blocked = false;
+    }
+  }
+  if (blocked && !(r && r.complete)) throw Object.assign(new Error(BLOCKED_MSG), { blocked: true });
+  if (!r || (!r.complete && !r.title)) throw new Error('No recipe found on that page. Try “Paste recipe text” instead.');
+  return r;
+}
+
+// Import from a page the user's own browser already opened (bookmark or iOS
+// Shortcut sends us the page's HTML).
+async function importFromHtml(html, url) {
   if (typeof html !== 'string' || html.length < 50) throw new Error('No page content was received');
   if (html.length > 8 * 1024 * 1024) throw new Error('That page is too large to import');
   let u = '';
   try { u = new URL(String(url || '')).href; } catch (e) {}
   const r = parseRecipeHtml(html, u || 'https://example.invalid/');
   if (!u) { r.url = ''; r.source = ''; }
+  if (!r.complete && browser.available()) applyClip(r, await browser.clipHtml(html, u).catch(() => null));
   if (!r.complete && !r.title) throw new Error('No recipe was found on that page.');
+  return r;
+}
+
+// ---------------------------------------------------------------- pasted text
+// Turn copied recipe text into a recipe: finds the title, "Ingredients" /
+// "Instructions" sections, servings and times. Without headings, short lines
+// that start with an amount become ingredients and sentences become steps.
+const T_ING = /^(ingredients?|ingredient list|you will need|what you(’|')?ll need|shopping list)\s*:?$/i;
+const T_STEP = /^(instructions?|directions?|method|preparation|steps|how to make( it| this)?)\s*:?$/i;
+const T_NOTE = /^(notes?|tips?|cook'?s notes?|recipe notes?)\s*:?$/i;
+const QTY = /^(\d|[½¼¾⅓⅔⅛⅜⅝⅞]|a |an |one |two |three |four |half |pinch|dash|handful|few |juice of|zest of|salt|pepper|to taste)/i;
+const UNIT = /\b(cups?|tbsp|tablespoons?|tsp|teaspoons?|oz|ounces?|lbs?|pounds?|grams?|g|kg|ml|l|liters?|litres?|cloves?|cans?|packages?|sticks?|slices?|pinch|bunch|large|medium|small)\b/i;
+function looseMinutes(s) {
+  const t = String(s).toLowerCase();
+  const h = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours)\b/.exec(t), m = /(\d+)\s*(m|min|mins|minute|minutes)\b/.exec(t);
+  const v = (h ? parseFloat(h[1]) * 60 : 0) + (m ? parseInt(m[1], 10) : 0);
+  return v || null;
+}
+function parseRecipeText(text) {
+  const raw = String(text || '').replace(/\r/g, '').slice(0, 100000);
+  const lines = raw.split('\n').map(l => l.replace(/ /g, ' ').replace(/^[\s•●▪◦▢☐□*–—-]+/, '').trim());
+  const r = { title: '', description: '', image: '', ingredients: [], steps: [], notes: '', servings: null, yieldText: '', prepTime: null, cookTime: null, totalTime: null, tags: [], author: '', url: '', source: '' };
+  let mode = null, sawHeadings = false;
+  const loose = [], notes = [];
+  for (const line of lines) {
+    if (!line) continue;
+    if (T_ING.test(line)) { mode = 'ing'; sawHeadings = true; continue; }
+    if (T_STEP.test(line)) { mode = 'step'; sawHeadings = true; continue; }
+    if (T_NOTE.test(line)) { mode = 'note'; continue; }
+    const serv = /^(serves|servings|yield|yields|makes)\s*:?\s*(\d+)/i.exec(line);
+    if (serv && mode !== 'step') { r.servings = parseInt(serv[2], 10); r.yieldText = line; continue; }
+    const time = /^(prep(?:aration)?|cook(?:ing)?|total|bake|baking)\s*time\s*:?\s*(.+)$/i.exec(line);
+    if (time && mode !== 'step') {
+      const v = looseMinutes(time[2]);
+      if (/^prep/i.test(time[1])) r.prepTime = v; else if (/^total/i.test(time[1])) r.totalTime = v; else r.cookTime = v;
+      continue;
+    }
+    if (!r.title && !mode) { r.title = line.slice(0, 200); continue; }
+    if (mode === 'ing') {
+      if (/:$/.test(line) && line.length < 50 && !QTY.test(line)) r.ingredients.push('## ' + line.replace(/:$/, ''));
+      else r.ingredients.push(line);
+    } else if (mode === 'step') {
+      if (/:$/.test(line) && line.length < 50) { r.steps.push('## ' + line.replace(/:$/, '')); continue; }
+      const t = line.replace(/^(step\s*)?\d+\s*[.):-]\s*/i, '').trim();
+      if (/^step\s*\d+$/i.test(line)) continue;
+      if (t) r.steps.push(t);
+    } else if (mode === 'note') notes.push(line);
+    else loose.push(line);
+  }
+  if (!sawHeadings) {
+    // No headings: guess from what each line looks like.
+    loose.forEach(l => {
+      const t = l.replace(/^(step\s*)?\d+\s*[.)]\s+/i, '');
+      if (l.length <= 80 && (QTY.test(l) || UNIT.test(l)) && !/[.!?]$/.test(l) && !/^\d+\s*[.)]\s+[A-Z]/.test(l)) r.ingredients.push(l);
+      else if (l.length > 25) r.steps.push(t);
+    });
+  } else if (loose.length) {
+    r.description = loose.filter(l => l.length > 20).slice(0, 2).join(' ').slice(0, 600);
+  }
+  r.notes = notes.join('\n');
+  if (!r.totalTime && (r.prepTime || r.cookTime)) r.totalTime = (r.prepTime || 0) + (r.cookTime || 0);
+  r.complete = !!(r.ingredients.length || r.steps.length);
+  if (!r.title && !r.complete) throw new Error('Paste the recipe’s text — the title, ingredients and steps.');
   return r;
 }
 
@@ -344,4 +463,4 @@ function summary(r) {
   };
 }
 
-module.exports = { importFromUrl, importFromHtml, parseRecipeHtml, downloadImage, saveImageBuffer, deleteImage, normalize, migrate, summary, isoMinutes, isPrivateIp };
+module.exports = { importFromUrl, importFromHtml, parseRecipeText, extractUrl, parseRecipeHtml, downloadImage, saveImageBuffer, deleteImage, normalize, migrate, summary, isoMinutes, isPrivateIp };

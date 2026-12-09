@@ -749,8 +749,8 @@ function copyText(text) {
 }
 function browserImportPanel() {
   const endpoint = location.origin + '/api/recipes/import-html';
-  return `<div class="panel" id="bm-panel"><h2>Save from your browser</h2>
-    <p>Some big recipe sites only let a real web browser read their pages and block downloads by other programs, including Prisma Sky. For those, save the recipe from the browser you are reading it in. It is sent to Prisma Sky for you to review.</p>
+  return `<div id="bm-panel" style="margin-top:12px">
+    <p>Some recipe sites don’t let apps read their pages. Pasting the recipe text always works, but if you save recipes from such sites often, a bookmark is quicker: on a recipe page it sends the page you are looking at to Prisma Sky for review.</p>
     <div class="bm-grid">
       <div><h3>💻 On a computer</h3><p>Drag this button to your browser’s bookmarks bar. On a recipe page, click it.</p>
         <p><a class="bm-btn" id="bm-link" href="${esc(bookmarkletCode())}">🌈 Save to Prisma Sky</a></p></div>
@@ -787,9 +787,12 @@ SECTIONS.recipes = c => {
   const rs = DB.recipes.slice().sort((a, b) => a.title.localeCompare(b.title));
   c.innerHTML = `<div class="row"><h1>📖 Recipes</h1><span class="spacer"></span><button class="btn primary" id="rc-new">＋ Type in a recipe</button></div>
     <p class="lead">Recipes appear in the Recipes tab on the iPad and phone, can be planned as meals with one tap, and their ingredients can be sent to a shopping list.</p>
-    <div class="panel"><h2>Import from a website</h2><div class="row"><input type="url" id="rc-url" placeholder="Paste a recipe link, e.g. https://www.example.com/best-lasagna" style="flex:1;min-width:220px"><button class="btn primary" id="rc-import">Import</button></div>
-    <p class="hint" style="color:var(--muted);margin:8px 0 0">Works with most recipe sites. You can review and edit everything before saving. Some big sites only allow browsers — for those, use <a href="#" id="rc-goto-bm">Save from your browser</a>.</p></div>
-    ${browserImportPanel()}
+    <div class="panel"><h2>Add a recipe</h2>
+      <label class="f"><span style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">Paste a recipe link or the recipe text</span>
+      <textarea id="rc-url" rows="4" placeholder="https://www.example.com/best-lasagna&#10;&#10;— or paste the recipe itself: title, ingredients and steps"></textarea></label>
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="rc-import">Add recipe</button><span id="rc-busy" class="hint" style="color:var(--muted)"></span></div>
+      <p class="hint" id="rc-msg" style="margin:10px 0 0;color:var(--muted)">Prisma Sky opens the page like a browser and reads the recipe. You can check everything before saving.</p></div>
+    <details class="panel adv" id="bm-details"><summary><b>Advanced:</b> save recipes from your browser with a bookmark</summary>${browserImportPanel()}</details>
     <div class="row" style="margin-bottom:12px"><input type="search" id="rc-filter" placeholder="Search ${rs.length} recipe${rs.length === 1 ? '' : 's'}" style="max-width:340px"></div>
     <div class="rc-grid" id="rc-grid">${rs.map(r => {
       const planned = DB.meals.filter(m => m.recipeId === r.id && m.date >= ymd(new Date())).length;
@@ -800,21 +803,25 @@ SECTIONS.recipes = c => {
     }).join('') || '<div class="panel empty">No recipes yet — import one above or type one in.</div>'}</div>`;
   $('#rc-new').onclick = () => editRecipe({}, true);
   const doImport = async () => {
-    const url = $('#rc-url').value.trim(); if (!url) return toast('Paste a link first', true);
-    $('#rc-import').disabled = true; $('#rc-import').textContent = 'Importing…';
-    try { const r = await api('POST', '/api/recipes/import', { url: /^https?:/i.test(url) ? url : 'https://' + url }); editRecipe(r, true); }
-    catch (e) {
-      if (/saved from a web browser/.test(e.message)) {
-        const p = $('#bm-panel'); p.scrollIntoView({ behavior: 'smooth', block: 'start' }); p.classList.add('flash');
-        setTimeout(() => p.classList.remove('flash'), 2500);
-        toast('That site only allows browsers — use “Save to Prisma Sky” from the recipe page', true);
-      } else toast(e.message, true);
-    }
-    finally { $('#rc-import').disabled = false; $('#rc-import').textContent = 'Import'; }
+    const t = $('#rc-url').value.trim(), msg = $('#rc-msg');
+    if (!t) { msg.textContent = 'Paste a link to a recipe, or copy the recipe’s text and paste it here.'; return; }
+    const isLink = t.length < 400 && t.split('\n').length <= 3 && /https?:\/\/\S+|^[a-z0-9-]+(\.[a-z0-9-]+)+\/\S*$/i.test(t);
+    const btn = $('#rc-import'); btn.disabled = true;
+    $('#rc-busy').textContent = isLink ? 'Opening the recipe page… this can take up to 30 seconds' : 'Reading the recipe…';
+    try {
+      const r = isLink ? await api('POST', '/api/recipes/import', { url: t }) : Object.assign(await api('POST', '/api/recipes/parse-text', { text: t }), { fromText: true });
+      msg.textContent = 'Prisma Sky opens the page like a browser and reads the recipe. You can check everything before saving.';
+      editRecipe(r, true);
+    } catch (e) {
+      if (/doesn’t allow apps/.test(e.message)) {
+        msg.innerHTML = '<b style="color:var(--text)">That website doesn’t let apps read its recipes.</b> Open the recipe, copy the ingredients and steps, and paste them in the box above instead of the link.';
+        $('#rc-url').value = ''; $('#rc-url').focus();
+      } else { msg.textContent = e.message; }
+    } finally { btn.disabled = false; $('#rc-busy').textContent = ''; }
   };
   $('#rc-import').onclick = doImport;
   wireBrowserImportPanel(c);
-  $('#rc-url').onkeydown = e => { if (e.key === 'Enter') doImport(); };
+  $('#rc-url').onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) doImport(); };
   $('#rc-filter').oninput = e => { const q = e.target.value.toLowerCase(); $$('.rc-card', c).forEach(x => x.style.display = x.dataset.t.includes(q) ? '' : 'none'); };
   $$('.rc-card', c).forEach(el => el.onclick = async () => editRecipe(await api('GET', '/api/recipes/' + el.dataset.id), false));
 };
@@ -831,7 +838,9 @@ function editRecipe(r, isNew) {
     { k: 'tagsText', l: 'Tags (comma separated)', ph: 'dinner, chicken, quick' }, { k: 'url', l: 'Source link', t: 'url' }
   ];
   const obj = Object.assign({}, r, { ingredientsText: (r.ingredients || []).join('\n'), stepsText: (r.steps || []).join('\n'), tagsText: (r.tags || []).join(', ') });
-  const warn = isNew && r.url && r.complete === false ? '<div class="warn">Couldn’t find full recipe details on that page — fill in what’s missing.</div>' : '';
+  const warn = isNew && r.url && r.complete === false ? '<div class="warn">Couldn’t find full recipe details on that page — fill in what’s missing.</div>'
+    : isNew && r.clipped ? '<div class="warn">This page had no recipe card, so Prisma Sky read it from the page. Please check the ingredients and steps.</div>'
+    : isNew && r.fromText ? '<div class="warn">Check that the ingredients and steps landed in the right boxes, then save.</div>' : '';
   const dlg = dialog(isNew ? (r.url ? 'Imported recipe — review & save' : 'New recipe') : 'Edit recipe', `${warn}
     <div class="rc-photo-row">${img ? `<span class="rthumb big" id="rc-img" style="background-image:url('${esc(img)}')"></span>` : `<span class="rthumb big emoji" id="rc-img">📷</span>`}
       <div><label class="btn small">Choose photo<input type="file" id="rc-file" accept="image/*" hidden></label>

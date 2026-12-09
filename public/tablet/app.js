@@ -1348,17 +1348,42 @@
   }
 
   // ---- add / import / edit
-  function recipeAddChooser() {
-    var body = '<div class="rc-choose"><div class="fld"><label>Import from a website</label>' +
-      '<div class="rc-url"><input type="url" id="f-rurl" placeholder="Paste a recipe link (https://…)" autocomplete="off" autocapitalize="off" autocorrect="off"><span class="btn primary" data-a="rc-import" data-keepfocus="1">Import</span></div>' +
-      '<div class="hint">Works with most recipe sites. Site blocked? <span class="link" data-a="rc-help">Save it from your browser instead ›</span></div></div>' +
-      '<div class="rc-or">or</div><div style="text-align:center"><span class="btn" data-a="rc-manual">✍️ Type in a recipe</span></div></div>';
-    openModal({ title: 'Add a recipe', body: body });
+  // One box: paste a recipe link OR the recipe's text; Prisma Sky works out which.
+  function recipeAddChooser(prefill, message) {
+    var body = '<div class="rc-add">' +
+      (message ? '<div class="rc-warn" id="rc-add-msg">' + message + '</div>' : '<div class="rc-warn hidden" id="rc-add-msg"></div>') +
+      '<div class="fld"><label>Paste a recipe link or the recipe text</label>' +
+      '<textarea id="f-rpaste" rows="5" autocapitalize="off" autocorrect="off" placeholder="https://www.example.com/best-lasagna&#10;&#10;— or paste the recipe itself: title, ingredients and steps">' + esc(prefill || '') + '</textarea></div>' +
+      '<div class="rc-busy hidden" id="rc-busy"><span class="spin"></span><span id="rc-busy-t">Opening the recipe page…</span></div>' +
+      '<div class="rc-add-alt"><span class="link" data-a="rc-manual">✍️ Type it in myself</span>' +
+      '<span class="link muted-link" data-a="rc-help">Save from my browser ›</span></div></div>';
+    openModal({ title: 'Add a recipe', body: body, buttons: [{ label: 'Cancel', a: 'modal-close' }, { label: 'Add recipe', a: 'rc-import', cls: 'primary', x: '' }] });
+    S.modal.sticky = true;
+    var ta = $('f-rpaste');
+    if (ta && !prefill && !S.phone) setTimeout(function () { try { ta.focus(); } catch (e) {} }, 50);
+  }
+  function addBusy(on, text) {
+    var b = $('rc-busy'); if (!b) return;
+    b.className = 'rc-busy' + (on ? '' : ' hidden');
+    if (text) $('rc-busy-t').innerHTML = esc(text);
+    each(toArr(document.querySelectorAll('#modal .mft .btn')), function (x) { x.style.opacity = on ? '0.5' : ''; });
+    S.modal && (S.modal.busy = on);
+  }
+  function addMessage(html) {
+    var m = $('rc-add-msg'); if (!m) return;
+    m.innerHTML = html; m.className = 'rc-warn';
+  }
+  function looksLikeLink(t) {
+    return t.length < 400 && /https?:\/\/\S+|^[a-z0-9-]+(\.[a-z0-9-]+)+\/\S*$/i.test(t) && t.split('\n').length <= 3;
   }
   function recipeForm(r, isNew) {
     RC.draft = r; RC.file = null;
     var img = r.image || r.imageUrl || '';
-    var body = (isNew && r.url && !r.complete ? '<div class="rc-warn">Couldn’t find full recipe details on that page. Fill in what’s missing below.</div>' : '') +
+    var hint = '';
+    if (isNew && r.url && !r.complete) hint = 'Couldn’t find full recipe details on that page. Fill in what’s missing below.';
+    else if (isNew && r.clipped) hint = 'This page had no recipe card, so Prisma Sky read it from the page. Please check the ingredients and steps.';
+    else if (isNew && r.fromText) hint = 'Check that the ingredients and steps landed in the right boxes, then save.';
+    var body = (hint ? '<div class="rc-warn">' + hint + '</div>' : '') +
       '<div class="fld"><label>Recipe name</label><input type="text" id="f-rtitle" value="' + esc(r.title || '') + '" placeholder="Chicken tikka masala"></div>' +
       '<div class="fld-row"><div class="fld"><label>Icon</label><input type="hidden" id="f-ricon" value="' + esc(r.icon || '') + '"><span class="emo-choose" id="f-ricon-prev" data-a="emo-open" data-x="f-ricon">' +
       (r.icon ? '<span class="emo-big">' + esc(r.icon) + '</span> Change' : '<span class="emo-ph">＋</span> Choose') + '</span></div>' +
@@ -1462,8 +1487,8 @@
     return ok;
   }
   function browserImportHelp(url) {
-    var body = '<p><b>This website only lets a web browser read its recipes</b>, so Prisma Sky can’t download it directly. Big sites do this to block automated downloads.</p>' +
-      '<p>Instead, open the recipe in Safari or Chrome and tap a <b>“Save to Prisma Sky”</b> bookmark. It sends the page you are looking at to Prisma Sky, where you can review and save it.</p>' +
+    var body = '<p><b>Easiest:</b> open the recipe, copy its text, and paste it into <b>Add recipe</b>.</p>' +
+      '<p>If you save recipes often from sites that won’t open in Prisma Sky, you can add a <b>“Save to Prisma Sky”</b> bookmark to Safari once. Tap it on any recipe page to send that page to Prisma Sky.</p>' +
       '<div class="fld"><label>Set up the bookmark on iPhone / iPad (once)</label><ol class="help-steps">' +
       '<li>Tap <b>Copy bookmark code</b> below.</li>' +
       '<li>In Safari, bookmark any page (Share → Add Bookmark), name it <b>Save to Prisma Sky</b>.</li>' +
@@ -1471,7 +1496,7 @@
       '<li>On a recipe page, open Bookmarks and tap <b>Save to Prisma Sky</b>.</li></ol></div>' +
       '<p class="muted">On a computer, open the admin console → Recipes and drag the button to your bookmarks bar.</p>' +
       (url ? '<p class="muted ellipsis">Recipe: ' + esc(url) + '</p>' : '');
-    openModal({ title: 'Save this recipe from your browser', body: body, buttons: [
+    openModal({ title: 'Save from your browser', body: body, buttons: [
       { label: 'Type it in', a: 'rc-manual', left: true }, { label: 'Close', a: 'modal-close' }, { label: '📋 Copy bookmark code', a: 'rc-copy-bm', cls: 'primary' }] });
   }
   A['rc-copy-bm'] = function () {
@@ -1504,17 +1529,34 @@
   A['rc-add'] = recipeAddChooser;
   A['rc-manual'] = function () { closeModal(); recipeForm({}, true); };
   A['rc-import'] = function () {
-    var url = val('f-rurl').replace(/^\s+|\s+$/g, '');
-    if (!url) { toast('Paste a link first'); return; }
-    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-    toast('Importing…');
-    req('POST', '/api/recipes/import', { url: url }, function (err, r) {
-      if (err && /saved from a web browser/.test(err)) { clearTimeout(toastTimer); $('toast').className = ''; closeModal(); browserImportHelp(url); return; }
-      if (err) { toast('⚠️ ' + err); return; }
-      closeModal();
-      clearTimeout(toastTimer); $('toast').className = '';
-      recipeForm(r, true);
-    });
+    if (S.modal && S.modal.busy) return;
+    var t = val('f-rpaste').replace(/^\s+|\s+$/g, '');
+    if (!t) { addMessage('Paste a link to a recipe, or copy the recipe’s text and paste it here.'); return; }
+    var ta = $('f-rpaste'); if (ta) ta.blur();
+    if (looksLikeLink(t)) {
+      addBusy(true, 'Opening the recipe page… this can take up to 30 seconds');
+      req('POST', '/api/recipes/import', { url: t }, function (err, r) {
+        addBusy(false);
+        if (err) {
+          if (/doesn’t allow apps|doesn't allow apps/.test(err)) {
+            addMessage('<b>That website doesn’t let apps read its recipes.</b> Open the recipe, select and copy the ingredients and steps, then paste them here instead of the link.');
+            if (ta) { ta.value = ''; }
+          } else addMessage(esc(err));
+          return;
+        }
+        closeModal();
+        recipeForm(r, true);
+      });
+    } else {
+      addBusy(true, 'Reading the recipe…');
+      req('POST', '/api/recipes/parse-text', { text: t }, function (err, r) {
+        addBusy(false);
+        if (err) { addMessage(esc(err)); return; }
+        r.fromText = true;
+        closeModal();
+        recipeForm(r, true);
+      });
+    }
   };
   A['rc-save'] = saveRecipe;
   A['rc-open'] = function (id) { openRecipe(id); };
@@ -1599,7 +1641,6 @@
   }, false);
   // Enter in the import box imports
   document.addEventListener('keydown', function (ev) {
-    if ((ev.keyCode === 13 || ev.key === 'Enter') && ev.target && ev.target.id === 'f-rurl') { ev.preventDefault(); A['rc-import'](); }
   }, false);
 
   A.nav = function (x) {
