@@ -34,24 +34,51 @@ async function run(fn, okMsg) {
 // ---------------------------------------------------------------- back to the dashboard
 // Opened from the dashboard's ⚙️ Settings button, or running as a home-screen
 // app (no browser tabs): dashboard links go back in the same window.
-(function () {
+const RETURN_TO_DASH = (function () {
   const fromDash = /[?&]from=dashboard\b/.test(location.search) || sessionStorage.getItem('ps_from_dash') === '1';
   const standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   if (fromDash) try { sessionStorage.setItem('ps_from_dash', '1'); } catch (e) {}
   if (/[?&]from=dashboard\b/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
-  if (!fromDash && !standalone) return;
+  if (!fromDash && !standalone) return false;
   document.querySelectorAll('a[href="/"]').forEach(a => {
     a.removeAttribute('target');
     a.textContent = a.classList.contains('top-open') ? '← Dashboard' : '← Back to dashboard';
   });
+  return true;
 })();
 
+// Login screen opened from the dashboard (e.g. someone tapped ⚙️ Settings on the
+// kitchen iPad): go back to the dashboard after 30 seconds without typing.
+const LOGIN_TIMEOUT_S = 30;
+let loginTimer = null, loginLeft = LOGIN_TIMEOUT_S;
+function showLoginCountdown() {
+  const el = $('#login-timeout');
+  el.textContent = 'Going back to the dashboard in ' + loginLeft + ' second' + (loginLeft === 1 ? '' : 's');
+  el.classList.toggle('soon', loginLeft <= 10);
+}
+function startLoginTimeout() {
+  if (!RETURN_TO_DASH) return;
+  stopLoginTimeout();
+  loginLeft = LOGIN_TIMEOUT_S;
+  $('#login-timeout').classList.remove('hidden');
+  showLoginCountdown();
+  loginTimer = setInterval(() => {
+    loginLeft--;
+    if (loginLeft <= 0) { stopLoginTimeout(); location.href = '/'; return; }
+    showLoginCountdown();
+  }, 1000);
+}
+function resetLoginTimeout() { if (loginTimer) { loginLeft = LOGIN_TIMEOUT_S; showLoginCountdown(); } }
+function stopLoginTimeout() { clearInterval(loginTimer); loginTimer = null; $('#login-timeout').classList.add('hidden'); }
+['input', 'keydown', 'pointerdown', 'focusin'].forEach(t => $('#login').addEventListener(t, resetLoginTimeout));
+
 // ---------------------------------------------------------------- auth
-function showLogin() { $('#shell').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#login-pw').focus(); }
+function showLogin() { $('#shell').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#login-pw').focus(); startLoginTimeout(); }
 $('#login-form').addEventListener('submit', async e => {
   e.preventDefault();
   try {
     await api('POST', '/api/admin/login', { password: $('#login-pw').value });
+    stopLoginTimeout();
     $('#login').classList.add('hidden'); start();
   } catch (err) { $('#login-err').textContent = err.message; }
 });

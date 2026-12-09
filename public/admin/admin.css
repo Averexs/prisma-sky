@@ -18,6 +18,9 @@ h2 { font-size: 17px; margin: 0 0 12px; }
 .login-card h1 { font-size: 20px; margin: 8px 0 20px; }
 .login-card input { width: 100%; margin-bottom: 12px; }
 .err { color: var(--danger); margin-top: 10px; min-height: 20px; }
+.login-back { margin-top: 6px; color: var(--muted); }
+.login-timeout { margin-top: 12px; font-size: 13px; color: var(--muted); }
+.login-timeout.soon { color: var(--text); font-weight: 600; }
 
 /* shell */
 #shell { display: flex; height: 100%; }

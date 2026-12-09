@@ -4,6 +4,12 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.5.1 — 2026-12-09
+
+### Added
+- Admin login screen: a **"← Back to dashboard"** button.
+- When the admin console was opened from the dashboard (⚙️ Settings) or as a home-screen app, the login screen returns to the dashboard after **30 seconds** without typing, with a visible countdown. Typing or tapping restarts it; signing in stops it. Opening the admin directly in a computer's browser is unaffected.
+
 ## 1.5.0 — 2026-12-09
 
 ### Added
