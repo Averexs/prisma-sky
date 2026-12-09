@@ -362,12 +362,35 @@ body.portrait .lists .side { width: 11rem; }
 .addrow .add-btn { padding: 0.6rem 1.3rem; font-size: 1.05rem; }
 .addrow input { flex: 1; font-size: 1.1rem; padding: 0.6rem 0.8rem; border-radius: 0.8rem; border: 0; background: var(--surface2); color: var(--text); outline: none; -webkit-appearance: none; }
 
-/* ---------- photos page ---------- */
-.photos-page { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #000; }
-.photos-page .ctl { position: absolute; top: 1rem; right: 1rem; z-index: 3; }
-.photos-page .nav-l, .photos-page .nav-r { position: absolute; top: 0; bottom: 0; width: 25%; z-index: 2; }
-.photos-page .nav-l { left: 0; }
-.photos-page .nav-r { right: 0; }
+/* ---------- photos page: grid + full view ---------- */
+.ph-grid-wrap { padding: 0 0.6rem 1.2rem 0.1rem; }
+body.portrait .ph-grid-wrap { padding-left: 0.6rem; }
+.ph-grid { overflow: hidden; }
+.ph-tile { float: left; width: 20%; padding: 0.25rem; }
+body.portrait .ph-tile { width: 25%; }
+body.phone .ph-tile { width: 33.333%; padding: 0.12rem; }
+.ph-thumb { position: relative; width: 100%; padding-top: 100%; border-radius: 0.7rem; background: var(--surface2) center / cover no-repeat; }
+body.phone .ph-thumb { border-radius: 0.35rem; }
+.ph-tile.pressed { opacity: 0.6; }
+
+.pv { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 75; background: #000; overflow: hidden; }
+.pv-img { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: center / contain no-repeat; }
+.pv-full { opacity: 0; -webkit-transition: opacity 0.25s; transition: opacity 0.25s; }
+.pv-full.on { opacity: 1; }
+.pv-ui { -webkit-transition: opacity 0.2s; transition: opacity 0.2s; }
+.pv.bare .pv-ui { opacity: 0; pointer-events: none; }
+.pv-btn { position: absolute; width: 3.6rem; height: 3.6rem; line-height: 3.3rem; border-radius: 50%; text-align: center; color: #fff; font-size: 2.4rem; font-weight: 300; background: rgba(30, 30, 34, 0.6); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28); z-index: 2; }
+.pv-btn.pressed { background: rgba(255, 255, 255, 0.3); }
+.pv-prev { left: calc(1rem + env(safe-area-inset-left)); top: 50%; margin-top: -1.8rem; }
+.pv-next { right: calc(1rem + env(safe-area-inset-right)); top: 50%; margin-top: -1.8rem; }
+.pv-top { position: absolute; left: 0; right: 0; top: 0; height: calc(5rem + env(safe-area-inset-top)); z-index: 2;
+  background: linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0)); }
+.pv-close { left: calc(1rem + env(safe-area-inset-left)); top: calc(0.8rem + env(safe-area-inset-top)); font-size: 1.5rem; line-height: 3.6rem; font-weight: 700; }
+.pv-count { position: absolute; right: calc(1.2rem + env(safe-area-inset-right)); top: calc(1.75rem + env(safe-area-inset-top)); color: #fff; font-weight: 700; font-size: 1rem; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+.pv-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 2rem 1.5rem calc(1.2rem + env(safe-area-inset-bottom)); color: #fff; font-weight: 700; font-size: 1.1rem; text-align: center;
+  background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.6)); }
+body.phone .pv-btn { width: 3rem; height: 3rem; line-height: 2.7rem; font-size: 2rem; margin-top: -1.5rem; }
+body.phone .pv-close { line-height: 3rem; font-size: 1.3rem; margin-top: 0; }
 
 /* ---------- modal ---------- */
 .modal-bg {

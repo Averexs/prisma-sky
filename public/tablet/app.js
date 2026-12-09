@@ -390,6 +390,7 @@
     });
     tick();
     slideTick(true);
+    if (S.page === 'photos') { loadVisibleThumbs(); if (PV.i >= 0 && $('pv')) showViewerPhoto(); }
   }
   function navTabs() { return filter(settings().tabs, function (t) { return t.enabled !== false; }); }
   function showSettingsBtn() { return settings().showSettingsButton !== false; }
@@ -1063,12 +1064,85 @@
   };
 
   // ---- photos
+  // ---- photos: grid of thumbnails; tap one for full view ----
   PAGES.photos = function () {
-    if (!S.data.photos.length) return header('Photos') + '<div class="pc"><div class="empty" style="padding:2rem">No photos yet. Upload some in the admin console.</div></div>';
-    return '<div class="photos-page">' + frame('page', settings().screensaver.intervalSeconds || 12, S.photo.fit, true) +
-      '<div class="nav-l" data-a="photo-step" data-x="-1"></div><div class="nav-r" data-a="photo-step" data-x="1"></div>' +
-      '<div class="ctl"><span class="btn small" data-a="photo-fit">' + (S.photo.fit ? 'Fill' : 'Fit') + '</span><span class="btn small" data-a="saver-start">Slideshow</span></div></div>';
+    var ps = S.data.photos;
+    if (!ps.length) return header('Photos') + '<div class="pc"><div class="empty" style="padding:2rem">No photos yet. Upload some in the admin console.</div></div>';
+    var h = header('Photos', ps.length + ' photo' + (ps.length === 1 ? '' : 's'), '<span class="btn" data-a="saver-start">▶ Slideshow</span>');
+    h += '<div class="pc"><div class="scroll ph-grid-wrap" data-sk="photos" id="ph-grid-wrap"><div class="ph-grid">';
+    each(ps, function (p, i) {
+      h += '<div class="ph-tile" data-a="pv-open" data-x="' + i + '"><div class="ph-thumb" data-bg="' + esc(p.thumb || p.url) + '"></div></div>';
+    });
+    return h + '</div></div></div>';
   };
+  // Load thumbnails only as they come near the screen (old iPads have little memory).
+  function loadVisibleThumbs() {
+    var wrap = $('ph-grid-wrap'); if (!wrap) return;
+    var top = wrap.scrollTop - wrap.clientHeight, bottom = wrap.scrollTop + wrap.clientHeight * 2;
+    each(toArr(wrap.querySelectorAll('.ph-thumb[data-bg]')), function (el) {
+      var t = el.parentNode.offsetTop;
+      if (t + el.parentNode.offsetHeight >= top && t <= bottom) {
+        el.style.backgroundImage = 'url(' + el.getAttribute('data-bg') + ')';
+        el.removeAttribute('data-bg');
+      }
+    });
+  }
+  var thumbScrollTimer = null;
+  document.addEventListener('scroll', function (e) {
+    if (e.target && e.target.id === 'ph-grid-wrap') { clearTimeout(thumbScrollTimer); thumbScrollTimer = setTimeout(loadVisibleThumbs, 60); }
+  }, true);
+
+  // Full view
+  var PV = { i: -1, bare: false };
+  function viewerRoot() {
+    var r = $('viewer-root');
+    if (!r) { r = document.createElement('div'); r.id = 'viewer-root'; document.body.appendChild(r); }
+    return r;
+  }
+  function openViewer(i) {
+    PV.i = +i; PV.bare = false;
+    viewerRoot().innerHTML = '<div class="pv" id="pv">' +
+      '<div class="pv-img" id="pv-img" data-a="pv-toggle"></div><div class="pv-img pv-full" id="pv-full" data-a="pv-toggle"></div>' +
+      '<div class="pv-ui"><div class="pv-top"><span class="pv-btn pv-close" data-a="pv-close" aria-label="Back to all photos">✕</span>' +
+      '<span class="pv-count" id="pv-count"></span></div>' +
+      '<span class="pv-btn pv-prev" data-a="pv-step" data-x="-1" aria-label="Previous photo">‹</span>' +
+      '<span class="pv-btn pv-next" data-a="pv-step" data-x="1" aria-label="Next photo">›</span>' +
+      '<div class="pv-cap" id="pv-cap"></div></div></div>';
+    var pv = $('pv'), sx = 0, sy = 0;
+    pv.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, false);
+    pv.addEventListener('touchend', function (e) {
+      var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) stepViewer(dx < 0 ? 1 : -1);
+    }, false);
+    showViewerPhoto();
+  }
+  function showViewerPhoto() {
+    var ps = S.data.photos;
+    if (!ps.length || !$('pv')) { closeViewer(); return; }
+    PV.i = (PV.i + ps.length) % ps.length;
+    var p = ps[PV.i], idx = PV.i;
+    // thumbnail at once, full photo when it has loaded
+    $('pv-img').style.backgroundImage = 'url(' + (p.thumb || p.url) + ')';
+    var full = $('pv-full'); full.className = 'pv-img pv-full'; full.style.backgroundImage = '';
+    var img = new Image();
+    img.onload = function () { if (PV.i === idx && $('pv-full')) { full.style.backgroundImage = 'url(' + p.url + ')'; full.className = 'pv-img pv-full on'; } };
+    img.src = p.url;
+    $('pv-count').innerHTML = (PV.i + 1) + ' of ' + ps.length;
+    var cap = $('pv-cap'); cap.innerHTML = esc(p.caption || ''); cap.style.display = p.caption ? '' : 'none';
+    // get the neighbours ready so ‹ › feel instant
+    each([1, -1], function (d) { var n = ps[(PV.i + d + ps.length) % ps.length]; if (n) { var pre = new Image(); pre.src = n.url; } });
+    var one = ps.length < 2;
+    each(toArr(document.querySelectorAll('.pv-prev, .pv-next')), function (b) { b.style.display = one ? 'none' : ''; });
+  }
+  function stepViewer(d) { PV.i += d; showViewerPhoto(); }
+  function closeViewer() { PV.i = -1; var r = $('viewer-root'); if (r) r.innerHTML = ''; }
+  document.addEventListener('keydown', function (e) {
+    if (PV.i < 0 || !$('pv')) return;
+    var k = e.keyCode;
+    if (k === 37) { stepViewer(-1); e.preventDefault(); }
+    else if (k === 39 || k === 32) { stepViewer(1); e.preventDefault(); }
+    else if (k === 27) { closeViewer(); e.preventDefault(); }
+  }, false);
 
   // ------------------------------------------------------------------ modals
   function openModal(o) {
@@ -1697,6 +1771,7 @@
   }, false);
 
   A.nav = function (x) {
+    closeViewer();
     if (x === 'recipes' && S.page === 'recipes') RC.open = null;
     S.page = x;
     if (x === 'chores') S.choreDate = null;
@@ -1713,6 +1788,11 @@
     openModal({ title: 'More', body: body + '</div>' });
   };
   A['more-go'] = function (x) { closeModal(); A.nav(x); };
+  // photo full view
+  A['pv-open'] = function (i) { openViewer(i); };
+  A['pv-step'] = function (d) { stepViewer(+d); };
+  A['pv-close'] = closeViewer;
+  A['pv-toggle'] = function () { PV.bare = !PV.bare; var pv = $('pv'); if (pv) pv.className = 'pv' + (PV.bare ? ' bare' : ''); };
   // Opens the admin console in the same window (a home-screen app has no tabs);
   // the admin then shows "← Back to dashboard".
   A['open-admin'] = function () { closeModal(); location.href = '/admin/?from=dashboard'; };
@@ -1872,8 +1952,6 @@
     requirePin(function () { act('DELETE', '/api/notes/' + id); });
   };
 
-  A['photo-step'] = function (x) { var el = document.querySelector('[data-frame="page"]'); if (el) advanceFrame(el, +x); };
-  A['photo-fit'] = function () { S.photo.fit = !S.photo.fit; render(); };
   A['saver-start'] = function () { showSaver('photos'); };
   A['saver-wake'] = function () { hideSaver(); S.wokeAt = Date.now(); };
 

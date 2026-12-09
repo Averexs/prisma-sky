@@ -4,6 +4,15 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.6.0 — 2026-12-09
+
+### Changed
+- **Photos tab is now a grid** of all your photos. Tap one to open it full screen.
+- **Full view:** ‹ and › buttons for the previous and next photo (it wraps around at the ends), "3 of 24" counter, captions, and an ✕ button that returns to the grid where you left off. Swipe left/right on iPad and iPhone, or use the arrow keys and Esc on a computer. Tap the photo to hide or show the buttons. The ▶ Slideshow button is still at the top of the grid.
+
+### Added
+- Small thumbnails are made for the grid (when photos are uploaded, and automatically for photos you already have), and they load as you scroll, so large collections stay smooth on old iPads.
+
 ## 1.5.1 — 2026-12-09
 
 ### Added

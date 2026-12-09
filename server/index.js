@@ -87,13 +87,37 @@ function publicState() {
     lists: d.lists,
     countdowns: d.countdowns,
     notes: d.notes,
-    photos: d.photos.map(p => ({ id: p.id, url: '/photos/' + p.file, caption: p.caption || '', w: p.w, h: p.h })),
+    photos: d.photos.map(p => ({ id: p.id, url: '/photos/' + p.file, thumb: '/photos/thumbs/' + thumbName(p.file), caption: p.caption || '', w: p.w, h: p.h })),
     meals: d.meals,
     recipes: d.recipes.map(recipes.summary)
   };
 }
 
 // ---------- static ----------
+// Small versions of photos for the Photos grid (keeps old iPads from running
+// out of memory). Made at upload; for older photos, made on first request.
+const THUMB_DIR = path.join(store.PHOTO_DIR, 'thumbs');
+fs.mkdirSync(THUMB_DIR, { recursive: true });
+function thumbName(file) { return String(file).replace(/\.[a-z0-9]+$/i, '') + '.jpg'; }
+async function makeThumb(file) {
+  if (!sharp) return null;
+  const out = path.join(THUMB_DIR, thumbName(file));
+  if (fs.existsSync(out)) return out;
+  await sharp(path.join(store.PHOTO_DIR, file)).rotate().resize(480, 480, { fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 78, mozjpeg: true }).toFile(out);
+  return out;
+}
+app.get('/photos/thumbs/:name', async (req, res) => {
+  const name = path.basename(req.params.name);
+  const p = db().photos.find(x => thumbName(x.file) === name);
+  if (!p) return res.status(404).end();
+  res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+  try {
+    const t = await makeThumb(p.file);
+    if (t) return res.sendFile(t);
+  } catch (e) { console.warn('[photos] thumbnail failed for ' + p.file + ': ' + e.message); }
+  res.sendFile(path.join(store.PHOTO_DIR, p.file)); // no sharp: fall back to the photo itself
+});
 app.use('/photos', express.static(path.join(store.PHOTO_DIR), { maxAge: '30d', immutable: true }));
 app.use('/shared', express.static(path.join(PUBLIC, 'shared'), { maxAge: '7d' }));
 app.use('/icons', express.static(path.join(PUBLIC, 'icons'), { maxAge: '7d' }));
@@ -555,6 +579,7 @@ app.post('/api/admin/photos', upload.array('photos', 50), async (req, res) => {
         fs.renameSync(f.path, path.join(store.PHOTO_DIR, file));
       }
       const p = { id, file, caption: '', original: f.originalname, w, h, uploadedAt: Date.now() };
+      await makeThumb(file).catch(() => null);
       db().photos.push(p); added.push(p);
     } catch (e) {
       console.warn('[photos] could not process ' + f.originalname + ': ' + e.message);
@@ -572,7 +597,10 @@ app.put('/api/admin/photos/:id', (req, res) => {
 });
 app.delete('/api/admin/photos/:id', (req, res) => {
   const d = db(); const p = d.photos.find(x => x.id === req.params.id);
-  if (p) { try { fs.unlinkSync(path.join(store.PHOTO_DIR, p.file)); } catch (e) {} }
+  if (p) {
+    try { fs.unlinkSync(path.join(store.PHOTO_DIR, p.file)); } catch (e) {}
+    try { fs.unlinkSync(path.join(THUMB_DIR, thumbName(p.file))); } catch (e) {}
+  }
   d.photos = d.photos.filter(x => x.id !== req.params.id);
   store.touch(); res.json({ ok: true });
 });
