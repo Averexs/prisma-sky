@@ -4,6 +4,13 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.4.3 — 2026-12-09
+
+### Fixed
+- iPhone home-screen app: the tab bar icons were cut off at the bottom (caused by the 1.4.2 change, now removed).
+- iPhone home-screen app: the empty band at the bottom of the screen. After the on-screen keyboard has been used, iOS can leave a home-screen web app's screen area shorter than the real screen until the app is force-quit. Prisma Sky now notices this when the keyboard closes or when you return to the app, and makes iOS measure the screen again.
+- Text typed into a list's "Add" box is no longer erased if the screen refreshes before you tap Add.
+
 ## 1.4.2 — 2026-12-09
 
 ### Fixed

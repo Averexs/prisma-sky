@@ -304,26 +304,46 @@
     }
     document.documentElement.style.fontSize = px.toFixed(2) + 'px';
     var b = document.body;
-    var fullH = fullScreenHeight(w, h, portrait);
-    b.className = b.className.replace(/\b(portrait|landscape|phone|fullh)\b/g, '').replace(/\s+/g, ' ') + (portrait ? ' portrait' : ' landscape') + (S.phone ? ' phone' : '') + (fullH ? ' fullh' : '');
-    document.documentElement.style.setProperty('--app-h', fullH ? fullH + 'px' : '100%');
+    b.className = b.className.replace(/\b(portrait|landscape|phone)\b/g, '').replace(/\s+/g, ' ') + (portrait ? ' portrait' : ' landscape') + (S.phone ? ' phone' : '');
   }
-  // iOS quirk: a home-screen web app that draws under the status bar
-  // ("black-translucent") can be told the screen is shorter than it is — by
-  // about the status bar's height — leaving an empty band at the bottom. When
-  // running from the home screen, size the app to the real screen instead.
-  function fullScreenHeight(w, h, portrait) {
-    var standalone = window.navigator.standalone === true ||
-      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-    if (!standalone || !window.screen) return 0;
-    var sw = Math.min(screen.width, screen.height), sh = Math.max(screen.width, screen.height);
-    var screenW = portrait ? sw : sh, screenH = portrait ? sh : sw;
-    // Only when the app fills the screen's width (not iPad Split View / Stage
-    // Manager) and the shortfall is about a status bar.
-    if (Math.abs(w - screenW) > 2) return 0;
-    var gap = screenH - h;
-    return gap > 0 && gap <= 80 ? screenH : 0;
+  // iOS quirk (home-screen web apps): after the on-screen keyboard has been
+  // open, iOS can leave the page's viewport shorter than the screen — by about
+  // the status bar's height — until the app is force-quit, which shows up as an
+  // empty band at the bottom. Hiding and re-showing a full-height element makes
+  // iOS measure the screen again. (Technique described by cederhook on dev.to.)
+  var tallest = { p: 0, l: 0 };
+  function isStandalone() {
+    return window.navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
   }
+  function orientKey() { return (window.orientation === 90 || window.orientation === -90 || window.innerWidth > window.innerHeight * 1.2) ? 'l' : 'p'; }
+  function typing() { var ae = document.activeElement; return !!ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT'); }
+  function noteHeight() {
+    if (typing()) return; // a keyboard is up: this height isn't the screen's
+    var k = orientKey();
+    if (window.innerHeight > tallest[k]) tallest[k] = window.innerHeight;
+  }
+  function fixStuckViewport() {
+    if (!isStandalone() || typing()) return;
+    var k = orientKey();
+    if (!tallest[k] || window.innerHeight >= tallest[k] - 4) { noteHeight(); return; }
+    var app = $('app'), scrolls = [];
+    each(toArr(document.querySelectorAll('.scroll, [data-sk], .home.flow')), function (el) { scrolls.push([el, el.scrollTop]); });
+    app.style.display = 'none';
+    void app.offsetHeight; // force iOS to lay out (and measure) again
+    app.style.display = '';
+    void app.offsetHeight;
+    each(scrolls, function (x) { x[0].scrollTop = x[1]; });
+    setTimeout(function () { scale(); requestRender(); }, 50);
+  }
+  noteHeight();
+  window.addEventListener('resize', noteHeight, false);
+  document.addEventListener('focusout', function () {
+    setTimeout(fixStuckViewport, 140);
+    setTimeout(fixStuckViewport, 700);
+  }, false);
+  window.addEventListener('pageshow', function () { setTimeout(fixStuckViewport, 300); }, false);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(fixStuckViewport, 300); }, false);
+  window.addEventListener('orientationchange', function () { setTimeout(fixStuckViewport, 600); }, false);
 
   // ------------------------------------------------------------------ rendering
   function firstPage() {
@@ -349,10 +369,16 @@
     if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && $('main').contains(ae)) { S.pendingRender = true; return; }
     S.pendingRender = false;
     renderNav();
-    var scrolls = {};
+    var scrolls = {}, typed = {};
     each(toArr($('main').querySelectorAll('[data-sk]')), function (el) { scrolls[el.getAttribute('data-sk')] = el.scrollTop; });
+    // keep anything typed but not yet submitted (e.g. the list's "Add" box)
+    each(toArr($('main').querySelectorAll('input[id], textarea[id]')), function (el) { if (el.value) typed[el.id + '|' + (el.getAttribute('data-list') || '')] = el.value; });
     var fn = PAGES[S.page] || PAGES.home;
     $('main').innerHTML = '<div class="page">' + fn() + '</div>';
+    for (var tk in typed) {
+      var tel = $(tk.split('|')[0]);
+      if (tel && $('main').contains(tel) && !tel.value && (tel.getAttribute('data-list') || '') === tk.split('|')[1]) tel.value = typed[tk];
+    }
     each(toArr($('main').querySelectorAll('[data-sk]')), function (el) {
       var k = el.getAttribute('data-sk');
       if (scrolls[k] != null) el.scrollTop = scrolls[k];
