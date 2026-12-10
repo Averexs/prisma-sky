@@ -716,3 +716,19 @@ body.phone .rc-actions .btn { flex: 1; margin: 0 0.25rem; padding: 0.7rem 0.3rem
 #nav .nav-settings { opacity: 0.7; }
 #nav .nav-settings .ni { font-size: 1.35rem; }
 body.portrait:not(.phone) #nav .nav-settings { flex: 0 0 auto; padding-left: 0.6rem; padding-right: 0.6rem; }
+
+/* import from another app */
+.rc-file-import { position: relative; overflow: hidden; display: block; margin: 0.4rem 0 0.2rem; padding: 0.8rem 1rem; border-radius: 0.9rem; background: var(--surface2); font-weight: 700; color: var(--text); }
+.rc-file-import small { display: block; font-weight: 600; color: var(--muted); font-size: 0.8rem; margin-top: 0.15rem; }
+.rc-file-import input { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; font-size: 100px; }
+.fi-sum { margin: 0 0 0.6rem; }
+.fi-dup { display: flex; align-items: center; font-weight: 600; margin: 0 0 0.6rem; }
+.fi-dup input { width: 1.3rem; height: 1.3rem; margin: 0 0.5rem 0 0; }
+.fi-list { max-height: 18rem; overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 0.8rem; background: var(--surface2); padding: 0.3rem 0.6rem; }
+.fi-row { display: flex; align-items: center; padding: 0.45rem 0; border-bottom: 1px solid rgba(127,127,127,0.15); }
+.fi-row:last-child { border-bottom: 0; }
+.fi-row .t { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fi-row.dup .t { color: var(--muted); }
+.fi-row.more { color: var(--muted); font-weight: 600; }
+.fi-tag { font-size: 0.75rem; font-weight: 700; color: var(--muted); margin-left: 0.5rem; white-space: nowrap; }
+.fi-ico { margin-left: 0.5rem; }

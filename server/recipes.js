@@ -205,23 +205,27 @@ function fromJsonLd(html, base) {
     }
     const nodes = findRecipeNodes(data);
     if (!nodes.length) continue;
-    const r = nodes[0];
-    const y = yieldToServings(r.recipeYield);
-    return {
-      title: oneLine(r.name || r.headline),
-      description: clean(r.description).slice(0, 600),
-      image: imageUrl(r.image || r.thumbnailUrl, base),
-      ingredients: asArray(r.recipeIngredient || r.ingredients).map(oneLine).filter(Boolean),
-      steps: flattenSteps(r.recipeInstructions),
-      servings: y.servings, yieldText: y.yieldText,
-      prepTime: isoMinutes(r.prepTime), cookTime: isoMinutes(r.cookTime), totalTime: isoMinutes(r.totalTime),
-      tags: [...new Set([].concat(asArray(r.recipeCategory), asArray(r.recipeCuisine),
-        typeof r.keywords === 'string' ? r.keywords.split(',') : asArray(r.keywords))
-        .map(oneLine).filter(t => t && t.length < 30))].slice(0, 8),
-      author: oneLine(asArray(r.author).map(a => (a && a.name) || a)[0] || '')
-    };
+    return fromRecipeNode(nodes[0], base);
   }
   return null;
+}
+
+// One schema.org Recipe object → our fields.
+function fromRecipeNode(r, base, maxTags) {
+  const y = yieldToServings(r.recipeYield);
+  return {
+    title: oneLine(r.name || r.headline),
+    description: clean(r.description).slice(0, 600),
+    image: imageUrl(r.image || r.thumbnailUrl, base),
+    ingredients: asArray(r.recipeIngredient || r.ingredients).map(x => typeof x === 'object' && x ? (x.text || x.name || '') : x).map(oneLine).filter(Boolean),
+    steps: flattenSteps(r.recipeInstructions),
+    servings: y.servings, yieldText: y.yieldText,
+    prepTime: isoMinutes(r.prepTime), cookTime: isoMinutes(r.cookTime), totalTime: isoMinutes(r.totalTime),
+    tags: [...new Set([].concat(asArray(r.recipeCategory), asArray(r.recipeCuisine),
+      typeof r.keywords === 'string' ? r.keywords.split(',') : asArray(r.keywords))
+      .map(oneLine).filter(t => t && t.length < 30))].slice(0, maxTags || 8),
+    author: oneLine(asArray(r.author).map(a => (a && a.name) || a)[0] || '')
+  };
 }
 
 function attr(tag, name) {
@@ -455,6 +459,86 @@ function deleteImage(webPath) {
   try { fs.unlinkSync(path.join(RECIPE_DIR, path.basename(webPath))); } catch (e) {}
 }
 
+// ---------------------------------------------------------------- recipe files from other apps
+// JSON-LD exports (RecipeSage "Export as JSON-LD", Tandoor's RecipeSage format,
+// or any file of schema.org Recipe objects): one recipe, a list, or @graph.
+function commentText(c) {
+  return asArray(c).map(x => typeof x === 'string' ? x : x && (x.text || x.description || '')).map(clean).filter(Boolean).join('\n\n');
+}
+// RecipeSage writes section headers as "[Sauce]"; ours are "## Sauce".
+function headers(lines) {
+  return lines.map(l => { const m = /^\[(.+)\]$/.exec(l.trim()); return m ? '## ' + m[1].trim() : l; });
+}
+function urlOrEmpty(v) {
+  const u = oneLine(asArray(v).map(x => (x && (x.url || x['@id'])) || x)[0] || '');
+  return /^https?:\/\//i.test(u) ? u : '';
+}
+function parseRecipeFile(text) {
+  let data;
+  const raw = String(text || '').replace(/^﻿/, '').trim();
+  if (!raw) throw new Error('That file is empty.');
+  if (raw[0] === '<') {
+    // a saved web page: read the recipe on it
+    const r = parseRecipeHtml(raw, 'https://example.invalid/');
+    if (!r.complete) throw new Error('No recipe was found in that file.');
+    if (/example\.invalid/.test(r.url)) { r.url = ''; r.source = ''; }
+    return [r];
+  }
+  try { data = JSON.parse(raw); }
+  catch (e) {
+    // some exporters write one recipe per line
+    try { data = raw.split(/\r?\n/).filter(l => l.trim()).map(l => JSON.parse(l)); }
+    catch (e2) { throw new Error('That file isn’t a recipe export Prisma Sky can read (it should be a JSON-LD file).'); }
+  }
+  let nodes = findRecipeNodes(data);
+  // Some exports omit "@type" — accept objects that clearly look like recipes.
+  if (!nodes.length) nodes = asArray(Array.isArray(data) ? data : (data && (data.recipes || data.items)) || data)
+    .filter(x => x && typeof x === 'object' && (x.recipeIngredient || x.recipeInstructions) && (x.name || x.title));
+  if (!nodes.length) throw new Error('No recipes were found in that file. In RecipeSage, use Settings → Export Recipe Data → JSON-LD.');
+  return nodes.slice(0, 5000).map(n => {
+    const r = fromRecipeNode(Object.assign({ name: n.title }, n), 'https://example.invalid/', 12);
+    r.ingredients = headers(r.ingredients);
+    r.steps = headers(r.steps);
+    r.notes = commentText(n.comment || n.notes).slice(0, 5000);
+    r.url = urlOrEmpty(n.isBasedOn) || urlOrEmpty(n.url) || urlOrEmpty(n.mainEntityOfPage);
+    let source = oneLine(n.creditText || (n.publisher && (n.publisher.name || n.publisher)) || '');
+    if (!source && r.url) { try { source = new URL(r.url).hostname.replace(/^www\./, ''); } catch (e) {} }
+    r.source = source.slice(0, 200);
+    // images: web addresses, or pictures embedded in the file
+    const imgs = asArray(n.image).map(x => typeof x === 'string' ? x : x && (x.url || x.contentUrl)).filter(Boolean);
+    r.image = imgs.find(x => /^https?:\/\//i.test(x) || /^data:image\//i.test(x)) || '';
+    r.complete = !!(r.ingredients.length || r.steps.length);
+    return r;
+  }).filter(r => r.title || r.complete);
+}
+// Our recipe → schema.org Recipe (same shape RecipeSage exports and re-imports).
+function toJsonLd(r, origin) {
+  const iso = m => m ? 'PT' + (m >= 60 ? Math.floor(m / 60) + 'H' : '') + (m % 60 ? (m % 60) + 'M' : '') : undefined;
+  const hdr = l => { const m = /^##\s*(.+)$/.exec(l); return m ? '[' + m[1].trim() + ']' : l; };
+  const out = {
+    '@context': 'http://schema.org', '@type': 'Recipe',
+    name: r.title, description: r.description || '',
+    image: r.image ? [/^https?:/.test(r.image) ? r.image : origin + r.image] : [],
+    recipeYield: r.yieldText || (r.servings ? r.servings + ' servings' : ''),
+    prepTime: iso(r.prepTime), cookTime: iso(r.cookTime), totalTime: iso(r.totalTime),
+    recipeIngredient: (r.ingredients || []).map(hdr),
+    recipeInstructions: (r.steps || []).map(t => ({ '@type': 'HowToStep', text: hdr(t) })),
+    recipeCategory: r.tags || [],
+    creditText: r.source || '', isBasedOn: r.url || '',
+    author: r.author ? { '@type': 'Person', name: r.author } : undefined,
+    datePublished: r.createdAt ? new Date(r.createdAt).toISOString() : undefined,
+    comment: r.notes ? [{ '@type': 'Comment', name: 'Author Notes', text: r.notes }] : []
+  };
+  Object.keys(out).forEach(k => out[k] === undefined && delete out[k]);
+  return out;
+}
+function dedupeKey(r) { return String(r.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+async function imageFromFileEntry(src, id) {
+  const m = /^data:image\/[a-z+]+;base64,(.+)$/i.exec(src);
+  if (m) return saveImageBuffer(Buffer.from(m[1], 'base64'), id);
+  return downloadImage(src, id);
+}
+
 // ---------------------------------------------------------------- normalizing stored recipes
 function toLines(v) {
   if (Array.isArray(v)) return v.map(x => String(x).trim()).filter(Boolean);
@@ -494,4 +578,4 @@ function summary(r) {
   };
 }
 
-module.exports = { protectionName, importFromUrl, importFromHtml, parseRecipeText, extractUrl, parseRecipeHtml, downloadImage, saveImageBuffer, deleteImage, normalize, migrate, summary, isoMinutes, isPrivateIp };
+module.exports = { toJsonLd, parseRecipeFile, dedupeKey, imageFromFileEntry, protectionName, importFromUrl, importFromHtml, parseRecipeText, extractUrl, parseRecipeHtml, downloadImage, saveImageBuffer, deleteImage, normalize, migrate, summary, isoMinutes, isPrivateIp };

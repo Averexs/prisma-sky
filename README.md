@@ -41,7 +41,7 @@ A self-hosted, Skylight-style family wall calendar and dashboard. It's built to 
 | Chore chart & routines | ✅ Per-person columns, morning/afternoon/evening groups, daily/weekday/monthly/one-off, tap to complete with a celebration |
 | Rewards / stars | ✅ Chores earn stars, kids redeem rewards, optional parent PIN |
 | Meal planning | ✅ Weekly grid, custom meal slots; plan a saved recipe with one tap; "🛒 Shop" adds the whole week's ingredients to your grocery list |
-| Recipes | ✅ Import from almost any recipe website by pasting a link (or type one in), photos, tags, favorites, servings scaling, step-by-step view |
+| Recipes | ✅ Import from almost any recipe website by pasting a link (or type one in), import exports from RecipeSage / Tandoor (JSON-LD), photos, tags, favorites, servings scaling, step-by-step view |
 | Lists | ✅ Grocery, to-do, any list; add from the tablet keyboard or the admin |
 | Photo frame / screensaver | ✅ Upload photos, auto-resize for old iPads, idle slideshow with clock & weather |
 | Sleep mode | ✅ Nightly dim clock, black screen or photos; auto dark theme |
@@ -142,6 +142,8 @@ Open the **Recipes** tab on the iPad or phone (or **Admin → Recipes**), tap **
 - **The recipe's text.** Copy it from a website, an email or a message and paste it. Prisma Sky picks out the title, ingredients, steps, servings, times and notes.
 
 You always see the result before it's saved. Some sites don't allow apps to read their pages at all. For those, Prisma Sky tells you, and pasting the text works.
+
+**Moving from another recipe app?** Export your recipes as **JSON-LD** and import the file. In RecipeSage that's **Settings → Export Recipe Data → JSON-LD**; Tandoor, and any app that writes schema.org recipe files, work too. On the iPad or phone, tap **＋ Add → 📁 Import recipes from another app**, or drop the file on **Admin → Recipes → Import from another app**. You'll see how many recipes were found and which ones you already have before anything is saved. Photos download in the background. To go the other way, **Admin → Recipes** has a link that downloads every recipe as JSON-LD (or use **⬇️ Export** on a single recipe). RecipeSage and Tandoor can import that file, and it makes a handy backup.
 
 **Advanced:** under **Admin → Recipes** there's also a "Save to Prisma Sky" bookmark that sends the page open in your own browser. You can also simply **✍️ type a recipe in**.
 

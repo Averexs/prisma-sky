@@ -354,6 +354,15 @@ function addToList(listId, lines) {
   return { added, list: l.name, listId: l.id };
 }
 
+app.get('/api/recipes/export.jsonld', (req, res) => {
+  const origin = req.protocol + '://' + req.get('host');
+  const list = db().recipes.filter(r => !req.query.id || r.id === req.query.id).map(r => recipes.toJsonLd(r, origin));
+  const one = req.query.id && list[0];
+  const name = one ? (one.name || 'recipe').replace(/[^\w\- ]+/g, '').trim().slice(0, 60) || 'recipe' : 'prisma-sky-recipes';
+  res.setHeader('Content-Type', 'application/ld+json; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="' + name + '.json"');
+  res.send(JSON.stringify(one || list, null, 2));
+});
 app.get('/api/recipes/:id', (req, res) => {
   const r = findRecipe(req.params.id);
   if (!r) return bad(res, 'Recipe not found', 404);
@@ -381,6 +390,78 @@ app.post('/api/recipes/import-html', editingAllowed('recipes'), async (req, res)
 app.post('/api/recipes/parse-text', editingAllowed('recipes'), (req, res) => {
   try { res.json(recipes.parseRecipeText(req.body && req.body.text)); } catch (e) { bad(res, e.message); }
 });
+// ---- Recipe files from other apps (RecipeSage JSON-LD export, etc.) ----
+// Step 1: upload → preview ("Found 124 recipes, 3 you already have").
+// Step 2: confirm → recipes saved at once; photos download in the background.
+const recipeFileUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 60 * 1024 * 1024, files: 1 } });
+const filePreviews = new Map(); // token -> { recipes, at }
+const fileJobs = new Map();     // job -> { total, done, failed, finished }
+function prunePreviews() { const cut = Date.now() - 30 * 60000; for (const [k, v] of filePreviews) if (v.at < cut) filePreviews.delete(k); }
+app.post('/api/recipes/import-file/preview', editingAllowed('recipes'), (req, res, next) => {
+  recipeFileUpload.single('file')(req, res, err => {
+    if (err) return bad(res, err.code === 'LIMIT_FILE_SIZE' ? 'That file is too large (60 MB max).' : 'Upload failed: ' + err.message);
+    if (!req.file) return bad(res, 'Choose a file to import.');
+    let list;
+    try { list = recipes.parseRecipeFile(req.file.buffer.toString('utf8')); } catch (e) { return bad(res, e.message); }
+    const have = new Set(db().recipes.map(recipes.dedupeKey));
+    const seen = new Set();
+    list.forEach(r => { const k = recipes.dedupeKey(r); r._dup = have.has(k) || seen.has(k); seen.add(k); });
+    prunePreviews();
+    const token = uid() + uid();
+    filePreviews.set(token, { recipes: list, at: Date.now() });
+    res.json({
+      token, fileName: req.file.originalname,
+      count: list.length,
+      duplicates: list.filter(r => r._dup).length,
+      withPhotos: list.filter(r => r.image).length,
+      titles: list.slice(0, 200).map(r => ({ title: r.title, dup: r._dup, ingredients: r.ingredients.length, photo: !!r.image }))
+    });
+  });
+});
+app.post('/api/recipes/import-file/commit', editingAllowed('recipes'), (req, res) => {
+  const pv = filePreviews.get(String(req.body.token || ''));
+  if (!pv) return bad(res, 'That import has expired — please choose the file again.');
+  filePreviews.delete(req.body.token);
+  const includeDuplicates = !!req.body.includeDuplicates;
+  const added = [], photos = [];
+  for (const x of pv.recipes) {
+    if (x._dup && !includeDuplicates) continue;
+    const data = Object.assign({}, x); delete data.image; delete data._dup; delete data.complete;
+    const r = recipes.normalize(data, { id: uid(), createdAt: Date.now() });
+    db().recipes.push(r); added.push(r);
+    if (x.image) photos.push({ id: r.id, src: x.image });
+  }
+  store.touch();
+  const job = uid();
+  fileJobs.set(job, { total: photos.length, done: 0, failed: 0, finished: !photos.length });
+  res.json({ imported: added.length, skipped: pv.recipes.length - added.length, photos: photos.length, job });
+  // Photos in the background, three at a time.
+  if (photos.length) (async () => {
+    const st = fileJobs.get(job); let i = 0, sinceTouch = 0;
+    async function worker() {
+      while (i < photos.length) {
+        const p = photos[i++];
+        try {
+          const img = await recipes.imageFromFileEntry(p.src, p.id);
+          const r = db().recipes.find(x => x.id === p.id);
+          if (r && !r.image) r.image = img; else recipes.deleteImage(img);
+          if (++sinceTouch >= 5) { sinceTouch = 0; store.touch(); }
+        } catch (e) { st.failed++; }
+        st.done++;
+      }
+    }
+    await Promise.all([worker(), worker(), worker()]);
+    st.finished = true; store.touch();
+    if (st.failed) console.warn('[recipes] file import: ' + st.failed + ' of ' + st.total + ' photos could not be downloaded');
+    setTimeout(() => fileJobs.delete(job), 3600000);
+  })();
+});
+app.get('/api/recipes/import-file/status/:job', (req, res) => {
+  const st = fileJobs.get(req.params.job);
+  if (!st) return res.json({ finished: true });
+  res.json(st);
+});
+
 app.post('/api/recipes', editingAllowed('recipes'), async (req, res) => {
   const b = req.body || {};
   const r = recipes.normalize(b, { id: uid(), createdAt: Date.now() });

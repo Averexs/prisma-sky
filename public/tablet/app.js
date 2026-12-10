@@ -1482,12 +1482,70 @@
       '<textarea id="f-rpaste" rows="5" autocapitalize="off" autocorrect="off" placeholder="https://www.example.com/best-lasagna&#10;&#10;— or paste the recipe itself: title, ingredients and steps">' + esc(prefill || '') + '</textarea></div>' +
       '<div class="rc-busy hidden" id="rc-busy"><span class="spin"></span><span id="rc-busy-t">Opening the recipe page…</span></div>' +
       '<div class="rc-add-alt"><span class="link" data-a="rc-manual">✍️ Type it in myself</span>' +
-      '<span class="link muted-link" data-a="rc-help">Save from my browser ›</span></div></div>';
-    openModal({ title: 'Add a recipe', body: body, buttons: [{ label: 'Cancel', a: 'modal-close' }, { label: 'Add recipe', a: 'rc-import', cls: 'primary', x: '' }] });
+      '<span class="link muted-link" data-a="rc-help">Save from my browser ›</span></div>' +
+      '<label class="rc-file-import">📁 Import recipes from another app<small>RecipeSage, Tandoor or any JSON-LD export file</small>' +
+      '<input type="file" id="f-rimport" accept=".json,.jsonld,.txt,.html,.htm,application/json,application/ld+json"></label></div>';
+    openModal({ title: 'Add a recipe', body: body, buttons: [{ label: 'Cancel', a: 'modal-close' }, { label: 'Add recipe', a: 'rc-import', cls: 'primary', x: '' }],
+      mount: function () { var fi = $('f-rimport'); if (fi) fi.onchange = function () { var f = fi.files && fi.files[0]; fi.value = ''; if (f) previewRecipeFile(f); }; } });
     S.modal.sticky = true;
     var ta = $('f-rpaste');
     if (ta && !prefill && !S.phone) setTimeout(function () { try { ta.focus(); } catch (e) {} }, 50);
   }
+  // ---- recipe files exported from other apps (RecipeSage JSON-LD, etc.)
+  function previewRecipeFile(file) {
+    addBusy(true, 'Reading ' + file.name + '…');
+    var fd = new FormData(); fd.append('file', file);
+    var x = new XMLHttpRequest();
+    x.open('POST', '/api/recipes/import-file/preview', true);
+    x.timeout = 120000;
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      addBusy(false);
+      var d = null; try { d = JSON.parse(x.responseText); } catch (e) {}
+      if (!(x.status >= 200 && x.status < 300)) { addMessage(esc((d && d.error) || (x.status ? 'Import failed' : 'Cannot reach server'))); return; }
+      showFilePreview(d);
+    };
+    x.send(fd);
+  }
+  function showFilePreview(d) {
+    var fresh = d.count - d.duplicates;
+    var list = map(d.titles, function (t) {
+      return '<div class="fi-row' + (t.dup ? ' dup' : '') + '"><span class="t">' + esc(t.title) + '</span>' +
+        (t.dup ? '<span class="fi-tag">already added</span>' : (t.photo ? '<span class="fi-ico">📷</span>' : '')) + '</div>';
+    }).join('') + (d.count > d.titles.length ? '<div class="fi-row more">…and ' + (d.count - d.titles.length) + ' more</div>' : '');
+    var body = '<p class="fi-sum"><b>' + d.count + ' recipe' + (d.count === 1 ? '' : 's') + '</b> found in ' + esc(d.fileName || 'the file') +
+      (d.duplicates ? ' · ' + d.duplicates + ' you already have' : '') + (d.withPhotos ? ' · ' + d.withPhotos + ' with photos' : '') + '</p>' +
+      (d.duplicates ? '<label class="fi-dup"><input type="checkbox" id="f-fidup"> Also import the ones I already have</label>' : '') +
+      '<div class="fi-list">' + list + '</div>';
+    openModal({ title: 'Import recipes', body: body, buttons: [{ label: 'Cancel', a: 'modal-close' },
+      { label: fresh ? 'Import ' + fresh + ' recipe' + (fresh === 1 ? '' : 's') : 'Import', a: 'rc-file-commit', cls: 'primary', x: d.token }] });
+    S.modal.sticky = true; S.modal.fi = d;
+  }
+  A['rc-file-commit'] = function (token) {
+    if (S.modal && S.modal.busy) return;
+    var dup = $('f-fidup'), inc = !!(dup && dup.checked);
+    var d = S.modal && S.modal.fi;
+    if (d && !inc && d.count === d.duplicates) { toast('You already have all of these recipes'); closeModal(); return; }
+    S.modal.busy = true; toast('Importing…');
+    req('POST', '/api/recipes/import-file/commit', { token: token, includeDuplicates: inc }, function (err, r) {
+      if (S.modal) S.modal.busy = false;
+      if (err) { toast('⚠️ ' + err); closeModal(); return; }
+      closeModal();
+      toast('✅ Imported ' + r.imported + ' recipe' + (r.imported === 1 ? '' : 's') + (r.photos ? ' — photos are loading' : ''));
+      refreshState();
+      if (r.photos) pollFileJob(r.job, 0);
+    });
+  };
+  function pollFileJob(job, n) {
+    setTimeout(function () {
+      req('GET', '/api/recipes/import-file/status/' + job, null, function (err, st) {
+        if (err || !st || st.finished || n > 400) { refreshState(); return; }
+        if (n % 3 === 2) refreshState();
+        pollFileJob(job, n + 1);
+      });
+    }, 3000);
+  }
+
   function addBusy(on, text) {
     var b = $('rc-busy'); if (!b) return;
     b.className = 'rc-busy' + (on ? '' : ' hidden');

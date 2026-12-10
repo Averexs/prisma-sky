@@ -4,6 +4,15 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.7.0 — 2026-12-09
+
+### Added
+- **Import recipes from other apps.** Bring in a JSON-LD export file from RecipeSage (Settings → Export Recipe Data → JSON-LD), Tandoor, or any app that writes schema.org recipes. A file can hold one recipe or thousands.
+  - On the iPad or iPhone: **＋ Add → 📁 Import recipes from another app**. In the admin console: **Recipes → Import from another app** (choose a file or drag it in).
+  - A preview shows how many recipes were found and which ones you already have (those are skipped unless you choose otherwise) before anything is saved.
+  - Ingredients, steps, section headings, servings, times, tags/labels, notes, source and link all come across. Photos download in the background; any that can't be downloaded are skipped.
+- **Export recipes as JSON-LD.** Admin → Recipes downloads every recipe in the same format, and each recipe has an ⬇️ Export button. RecipeSage, Tandoor and Prisma Sky can all import the file.
+
 ## 1.6.0 — 2026-12-09
 
 ### Changed

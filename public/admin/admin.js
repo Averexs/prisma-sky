@@ -826,6 +826,55 @@ function wireBrowserImportPanel(c) {
   if (go) go.onclick = e => { e.preventDefault(); $('#bm-panel').scrollIntoView({ behavior: 'smooth' }); };
 }
 
+// Recipe files exported from other apps (RecipeSage JSON-LD, Tandoor, …)
+function wireFileImport(c) {
+  const input = $('#fi-file', c), drop = $('#fi-drop', c), out = $('#fi-preview', c);
+  const preview = async file => {
+    out.innerHTML = `<p class="hint">Reading ${esc(file.name)}…</p>`;
+    const fd = new FormData(); fd.append('file', file);
+    let d;
+    try { d = await api('POST', '/api/recipes/import-file/preview', fd); }
+    catch (e) { out.innerHTML = `<p class="hint" style="color:var(--danger,#d33)">${esc(e.message)}</p>`; return; }
+    const fresh = d.count - d.duplicates;
+    out.innerHTML = `<p style="margin:12px 0 8px"><b>${d.count} recipe${d.count === 1 ? '' : 's'}</b> found in ${esc(d.fileName)}${d.duplicates ? ` · ${d.duplicates} you already have` : ''}${d.withPhotos ? ` · ${d.withPhotos} with photos` : ''}</p>
+      <div class="fi-list">${d.titles.map(t => `<div class="fi-row${t.dup ? ' dup' : ''}"><span>${esc(t.title)}</span><span class="hint">${t.dup ? 'already added' : (t.photo ? '📷 ' : '') + t.ingredients + ' ingredients'}</span></div>`).join('')}
+      ${d.count > d.titles.length ? `<div class="fi-row"><span class="hint">…and ${d.count - d.titles.length} more</span></div>` : ''}</div>
+      ${d.duplicates ? '<label class="check" style="margin-top:10px"><input type="checkbox" id="fi-dup"> Also import the ones I already have</label>' : ''}
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="fi-go">${fresh ? `Import ${fresh} recipe${fresh === 1 ? '' : 's'}` : 'Import'}</button><button class="btn" id="fi-cancel">Cancel</button></div>`;
+    $('#fi-cancel').onclick = () => { out.innerHTML = ''; };
+    $('#fi-go').onclick = async () => {
+      const inc = !!($('#fi-dup') && $('#fi-dup').checked);
+      if (!inc && !fresh) { toast('You already have all of these recipes'); out.innerHTML = ''; return; }
+      $('#fi-go').disabled = true;
+      try {
+        const r = await api('POST', '/api/recipes/import-file/commit', { token: d.token, includeDuplicates: inc });
+        toast(`Imported ${r.imported} recipe${r.imported === 1 ? '' : 's'}`);
+        await reload(); render();
+        if (r.photos) watchPhotos(r.job, r.photos);
+      } catch (e) { toast(e.message, true); $('#fi-go').disabled = false; }
+    };
+  };
+  input.onchange = () => { const f = input.files[0]; input.value = ''; if (f) preview(f); };
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) preview(f); });
+}
+// Photos download in the background after a file import; refresh the grid as they arrive.
+function watchPhotos(job, total) {
+  const tick = async () => {
+    let st; try { st = await api('GET', '/api/recipes/import-file/status/' + job); } catch (e) { return; }
+    if ($('#fi-panel') && !document.querySelector('.dlg-bg') && !$('#fi-preview').innerHTML) {
+      const y = window.scrollY, f = $('#rc-filter') && $('#rc-filter').value;
+      await reload(); render(); window.scrollTo(0, y);
+      if (f) { $('#rc-filter').value = f; $('#rc-filter').oninput({ target: $('#rc-filter') }); }
+    }
+    if (st.finished) { if (st.failed) toast(`${st.failed} of ${st.total} photos couldn’t be downloaded`, true); return; }
+    setTimeout(tick, 4000);
+  };
+  toast(`Downloading ${total} photo${total === 1 ? '' : 's'} in the background…`);
+  setTimeout(tick, 3000);
+}
+
 SECTIONS.recipes = c => {
   const rs = DB.recipes.slice().sort((a, b) => a.title.localeCompare(b.title));
   c.innerHTML = `<div class="row"><h1>📖 Recipes</h1><span class="spacer"></span><button class="btn primary" id="rc-new">＋ Type in a recipe</button></div>
@@ -835,6 +884,13 @@ SECTIONS.recipes = c => {
       <textarea id="rc-url" rows="4" placeholder="https://www.example.com/best-lasagna&#10;&#10;— or paste the recipe itself: title, ingredients and steps"></textarea></label>
       <div class="row" style="margin-top:10px"><button class="btn primary" id="rc-import">Add recipe</button><span id="rc-busy" class="hint" style="color:var(--muted)"></span></div>
       <p class="hint" id="rc-msg" style="margin:10px 0 0;color:var(--muted)">Prisma Sky opens the page like a browser and reads the recipe. You can check everything before saving.</p></div>
+    <div class="panel" id="fi-panel"><h2>Import from another app</h2>
+      <p class="hint" style="margin-top:0">Moving from RecipeSage, Tandoor or another recipe app? Export your recipes as <b>JSON-LD</b> and bring them all in at once.
+      In RecipeSage: <b>Settings → Export Recipe Data → JSON-LD</b>.</p>
+      <label class="fi-drop" id="fi-drop"><input type="file" id="fi-file" accept=".json,.jsonld,.txt,.html,.htm,application/json,application/ld+json">
+        <span>📁 <b>Choose an export file</b> or drop it here</span></label>
+      <div id="fi-preview"></div>
+      <p class="hint" style="margin:12px 0 0">Going the other way? <a href="/api/recipes/export.jsonld" download>Download all ${DB.recipes.length} recipes as JSON-LD</a> — RecipeSage, Tandoor and Prisma Sky can all import it.</p></div>
     <details class="panel adv" id="bm-details"><summary><b>Advanced:</b> save recipes from your browser with a bookmark</summary>${browserImportPanel()}</details>
     <div class="row" style="margin-bottom:12px"><input type="search" id="rc-filter" placeholder="Search ${rs.length} recipe${rs.length === 1 ? '' : 's'}" style="max-width:340px"></div>
     <div class="rc-grid" id="rc-grid">${rs.map(r => {
@@ -864,6 +920,7 @@ SECTIONS.recipes = c => {
     } finally { btn.disabled = false; $('#rc-busy').textContent = ''; }
   };
   $('#rc-import').onclick = doImport;
+  wireFileImport(c);
   wireBrowserImportPanel(c);
   $('#rc-url').onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) doImport(); };
   $('#rc-filter').oninput = e => { const q = e.target.value.toLowerCase(); $$('.rc-card', c).forEach(x => x.style.display = x.dataset.t.includes(q) ? '' : 'none'); };
@@ -891,7 +948,7 @@ function editRecipe(r, isNew) {
       ${img ? '<button class="btn small ghost danger" id="rc-rm" type="button">Remove photo</button>' : ''}
       <div class="hint" style="color:var(--muted);font-size:12px;margin-top:6px">${isNew && img ? 'Photo from the website will be saved with the recipe.' : 'JPEG or PNG. Large photos are resized automatically.'}</div></div></div>
     <div class="formroot">${formHtml(fields, obj)}</div>
-    ${!isNew ? `<div class="row" style="margin-top:14px"><button class="btn small" id="rc-tolist" type="button">🛒 Add ingredients to a list</button><button class="btn small" id="rc-fav" type="button">${r.favorite ? '💔 Remove from favorites' : '❤️ Add to favorites'}</button></div>` : ''}`, {
+    ${!isNew ? `<div class="row" style="margin-top:14px"><button class="btn small" id="rc-tolist" type="button">🛒 Add ingredients to a list</button><a class="btn small" href="/api/recipes/export.jsonld?id=${encodeURIComponent(r.id)}" download>⬇️ Export</a><button class="btn small" id="rc-fav" type="button">${r.favorite ? '💔 Remove from favorites' : '❤️ Add to favorites'}</button></div>` : ''}`, {
     saveLabel: 'Save recipe',
     onSave: async body => {
       const d = readForm($('.formroot', body), obj);

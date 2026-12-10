@@ -249,3 +249,13 @@ table.items td.act { text-align: right; white-space: nowrap; width: 1%; }
 details.adv > summary { cursor: pointer; }
 details.adv[open] > summary { margin-bottom: 4px; }
 #rc-url { font-size: 15px; }
+
+/* recipe file import */
+.fi-drop { display: block; position: relative; border: 2px dashed var(--line, #ccc); border-radius: 12px; padding: 22px; text-align: center; cursor: pointer; color: var(--muted); transition: border-color .15s, background .15s; }
+.fi-drop:hover, .fi-drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--text); }
+.fi-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.fi-list { max-height: 300px; overflow: auto; border: 1px solid var(--line, #ddd); border-radius: 10px; }
+.fi-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; border-bottom: 1px solid var(--line, #eee); font-size: 14px; }
+.fi-row:last-child { border-bottom: 0; }
+.fi-row .hint { margin: 0; white-space: nowrap; color: var(--muted); }
+.fi-row.dup > span:first-child { color: var(--muted); }
