@@ -22,6 +22,10 @@ A self-hosted, Skylight-style family wall calendar and dashboard. It's built to 
 | **Meal plan** | **Recipes** |
 | <img src="docs/screenshots/ipad-meals.png" alt="Weekly meal plan grid with recipes"> | <img src="docs/screenshots/ipad-recipe.png" alt="Recipe view with servings, ingredients and steps"> |
 
+**Smart Home:** Home Assistant devices as tiles, with the layout read from a Lovelace dashboard.
+
+<p align="center"><img src="docs/screenshots/ipad-smarthome.png" alt="Smart Home tab with lights, thermostat, locks, garage door and a camera from Home Assistant" width="900"></p>
+
 **On iPhone:** the same dashboard switches to a phone layout automatically.
 
 <p align="center"><img src="docs/screenshots/iphone.png" alt="Prisma Sky on iPhone: home, month calendar, a recipe, and the meal plan" width="900"></p>
@@ -46,7 +50,8 @@ A self-hosted, Skylight-style family wall calendar and dashboard. It's built to 
 | Photo frame / screensaver | ✅ Upload photos, auto-resize for old iPads, idle slideshow with clock & weather |
 | Sleep mode | ✅ Nightly dim clock, black screen or photos; auto dark theme |
 | Weather | ✅ Current + forecast via Open-Meteo (no API key) |
-| — | ➕ Countdowns, message board, text widget, web embed (e.g. Home Assistant) |
+| — | ➕ **Smart home**: Home Assistant lights, thermostats, locks, garage doors, blinds, scenes, media, sensors and cameras in a Smart Home tab and a Home screen widget. The layout can come from a Lovelace dashboard |
+| — | ➕ Countdowns, message board, text widget, web embed |
 | — | ➕ **Fully customizable home screen**: drag-and-drop widget layout editor, themes, fonts, text size, tab order |
 
 Everything is stored in one JSON file (`data/db.json`) plus a photos folder. There's no database to manage.
@@ -148,6 +153,21 @@ You always see the result before it's saved. Some sites don't allow apps to read
 **Advanced:** under **Admin → Recipes** there's also a "Save to Prisma Sky" bookmark that sends the page open in your own browser. You can also simply **✍️ type a recipe in**.
 
 From a recipe you can **📅 Plan meal** (pick a day and meal), **🛒 Add to list** (untick what you already have), favorite it, and change servings (quantities scale automatically). In **Meals**, tap any slot to pick from your recipes. **🛒 Shop** adds every ingredient for the week's planned recipes to your grocery list, skipping items already on it.
+
+## Smart home (Home Assistant)
+
+Prisma Sky can show and control your [Home Assistant](https://www.home-assistant.io/) devices in a **💡 Smart Home** tab and a Home screen widget. The tiles are drawn by Prisma Sky itself, so they're fast on old iPads and work on the iPhone layout too.
+
+1. In Home Assistant, click your name (bottom of the sidebar), open **Security**, and create a **long-lived access token**.
+2. In **Admin → Smart Home**, enter your Home Assistant address (for example `http://homeassistant.local:8123` or `http://192.168.1.20:8123`) and paste the token. Click **Test connection**, then **Save & connect**. The Smart Home tab switches on by itself.
+3. Choose what appears:
+   - **Use a Home Assistant dashboard (recommended).** In Home Assistant, make a dashboard just for Prisma Sky (**Settings → Dashboards → Add dashboard**) and pick it here. Each view becomes a tab, headings and card titles become groups, and every card's devices become tiles. Edits you make in Home Assistant show up on the tablet within seconds. Standard cards (tile, entities, glance, button, thermostat, light, media control, picture entity…) translate directly. Custom cards (Mushroom, button-card…) are shown as simple tiles for the devices they use. You can hide individual devices from the preview.
+   - **Pick devices here.** Choose devices and sort them into named groups in the admin console.
+4. Pick **favorites** for the Home screen widget, and add the **💡 Smart Home** widget under **Home layout**.
+
+Tapping a light, switch or fan toggles it. Tapping a scene or script runs it. Thermostats, locks, garage doors, blinds, media players, vacuums and cameras open a panel with their controls. On lights and fans, tap **⋯** for brightness, speed and colors.
+
+**Security:** the token stays on the Prisma Sky server, never on the iPad. The dashboard can only see and control the devices on its Smart Home layout. With a parent PIN set (Admin → Settings), unlocking doors, opening garage doors and gates, and disarming the alarm ask for it; locking and closing never do. Use a local `http://` address if you can. Home Assistant behind HTTPS needs a certificate the Prisma Sky container trusts.
 
 ## Customizing the dashboard
 

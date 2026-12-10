@@ -6,6 +6,7 @@ const express = require('express');
 const multer = require('multer');
 const store = require('./store');
 const calendar = require('./calendar');
+const ha = require('./homeassistant');
 const weather = require('./weather');
 const recipes = require('./recipes');
 
@@ -89,7 +90,8 @@ function publicState() {
     notes: d.notes,
     photos: d.photos.map(p => ({ id: p.id, url: '/photos/' + p.file, thumb: '/photos/thumbs/' + thumbName(p.file), caption: p.caption || '', w: p.w, h: p.h })),
     meals: d.meals,
-    recipes: d.recipes.map(recipes.summary)
+    recipes: d.recipes.map(recipes.summary),
+    ha: ha.publicInfo()
   };
 }
 
@@ -172,6 +174,22 @@ app.post('/api/device-info', (req, res) => {
 });
 
 app.post('/api/verify-pin', (req, res) => res.json({ ok: checkPin(req.body.pin) }));
+
+// ---------- smart home (Home Assistant) ----------
+// Tablets poll this; it answers instantly with {same:true} when nothing changed.
+app.get('/api/ha/state', (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(ha.snapshot(req.query.since)); });
+app.post('/api/ha/act', async (req, res) => {
+  const b = req.body || {};
+  try { res.json(await ha.act(String(b.e || ''), String(b.action || ''), b.value, b.pin)); }
+  catch (e) { res.status(e.code || 400).json({ error: e.message, pin: !!e.pin }); }
+});
+app.get('/api/ha/camera/:id', async (req, res) => {
+  try {
+    const w = Math.max(160, Math.min(1600, parseInt(req.query.w, 10) || 800));
+    const img = await ha.cameraImage(req.params.id, w);
+    res.setHeader('Content-Type', img.type); res.setHeader('Cache-Control', 'no-store'); res.end(img.buf);
+  } catch (e) { res.status(e.code || 502).end(); }
+});
 
 // ---------- tablet (write) ----------
 function editingAllowed(kind) {
@@ -587,8 +605,28 @@ app.use('/api/admin', requireAdmin);
 
 app.get('/api/admin/db', (req, res) => {
   const d = JSON.parse(JSON.stringify(db()));
+  if (d.homeassistant) d.homeassistant = ha.adminConfig();
   res.json(Object.assign(d, { calendarStatus: calendar.status() }));
 });
+
+app.get('/api/admin/ha', (req, res) => res.json({ config: ha.adminConfig(), status: ha.getStatus(), layout: ha.layout() }));
+app.put('/api/admin/ha', (req, res) => {
+  try { ha.saveConfig(req.body || {}); } catch (e) { return bad(res, e.message === 'Invalid URL' ? 'That Home Assistant address doesn’t look right' : e.message); }
+  res.json({ config: ha.adminConfig(), status: ha.getStatus() });
+});
+app.post('/api/admin/ha/test', async (req, res) => {
+  const b = req.body || {};
+  let url;
+  try { url = ha.normalizeUrl(b.url); } catch (e) { return bad(res, 'That address doesn’t look right — it should be like http://homeassistant.local:8123'); }
+  if (!url) return bad(res, 'Enter your Home Assistant address');
+  const token = (b.token || '').trim() || (db().homeassistant && db().homeassistant.token) || '';
+  if (!token) return bad(res, 'Paste a long-lived access token');
+  try { res.json(Object.assign({ ok: true, url }, await ha.probe(url, token))); } catch (e) { bad(res, e.message); }
+});
+app.get('/api/admin/ha/entities', (req, res) => res.json(ha.entityList()));
+app.get('/api/admin/ha/dashboards', async (req, res) => { try { res.json(await ha.dashboards()); } catch (e) { bad(res, e.message); } });
+app.get('/api/admin/ha/preview', async (req, res) => { try { res.json(await ha.previewDashboard(String(req.query.dashboard || ''))); } catch (e) { bad(res, /config_not_found|No config/i.test(e.message) ? 'That dashboard is generated automatically by Home Assistant, so it has no layout to copy. Make a dashboard for Prisma Sky in Home Assistant (Settings → Dashboards → Add dashboard) and pick it here.' : e.message); } });
+app.post('/api/admin/ha/refresh', async (req, res) => { try { await ha.refreshLayout(); res.json({ layout: ha.layout() }); } catch (e) { bad(res, e.message); } });
 
 app.put('/api/admin/settings', (req, res) => {
   const d = db();
@@ -723,7 +761,7 @@ app.get('/api/admin/backup', (req, res) => {
 app.post('/api/admin/restore', (req, res) => {
   const b = req.body;
   if (!b || typeof b !== 'object' || !b.settings) return bad(res, 'That does not look like a Prisma Sky backup');
-  store.replaceAll(b); res.json({ ok: true });
+  store.replaceAll(b); ha.connect(); res.json({ ok: true });
 });
 app.post('/api/admin/reset-stars', (req, res) => {
   db().members.forEach(m => { m.stars = 0; }); store.touch(); res.json({ ok: true });
@@ -741,6 +779,7 @@ setInterval(() => {
   if (changed || before !== d.meals.length) store.touch();
 }, 24 * 3600 * 1000);
 
+ha.start();
 app.listen(PORT, () => {
   console.log('Prisma Sky v' + VERSION + ' running on http://0.0.0.0:' + PORT);
   console.log('  Dashboard:  http://<server-ip>:' + PORT + '/');

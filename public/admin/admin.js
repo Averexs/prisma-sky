@@ -378,7 +378,7 @@ const COLS = {
 const MENU = [
   ['Dashboard'], ['layout', '🧩', 'Home layout'], ['appearance', '🎨', 'Appearance'], ['tabs', '🗂️', 'Navigation tabs'],
   ['Family'], ['members'], ['calendars'], ['events'], ['chores'], ['rewards'],
-  ['Home'], ['meals'], ['recipes', '📖', 'Recipes'], ['lists'], ['countdowns'], ['notes'], ['photos', '🖼️', 'Photos'],
+  ['Home'], ['meals'], ['recipes', '📖', 'Recipes'], ['lists'], ['countdowns'], ['notes'], ['photos', '🖼️', 'Photos'], ['smarthome', '💡', 'Smart Home'],
   ['System'], ['settings', '⚙️', 'Settings'], ['sleep', '🌙', 'Sleep & screensaver'], ['backup', '💾', 'Backup & restore'], ['setup', '📱', 'iPad & iPhone setup']
 ];
 function renderMenu() {
@@ -508,6 +508,7 @@ const WIDGETS = {
   stars: { icon: '⭐', name: 'Star chart', size: [3, 3], fields: [{ k: 'title', l: 'Title', def: 'Stars' }] },
   members: { icon: '👨‍👩‍👧', name: 'Family', size: [4, 2], fields: [] },
   text: { icon: '🔤', name: 'Text / note', size: [3, 2], fields: [{ k: 'title', l: 'Heading' }, { k: 'text', l: 'Text', t: 'textarea', ph: 'Wi-Fi: HomeNet / pw: …' }, { k: 'size', l: 'Text size (rem)', t: 'number', def: 1.1, step: 0.1 }, { k: 'align', l: 'Align', t: 'select', def: 'left', o: ['left', 'center', 'right'] }] },
+  smarthome: { icon: '💡', name: 'Smart Home', size: [4, 3], fields: [{ k: 'title', l: 'Title', def: 'Smart Home' }], hint: 'Shows the favorite devices you pick under Smart Home in this admin console.' },
   iframe: { icon: '🌐', name: 'Web embed', size: [4, 4], fields: [{ k: 'url', l: 'URL', wide: true, ph: 'http://homeassistant.local:8123/…' }, { k: 'scroll', l: 'Allow scrolling', t: 'checkbox', def: false }], hint: 'The site must allow being embedded (no X-Frame-Options: DENY).' }
 };
 
@@ -705,6 +706,175 @@ SECTIONS.sleep = c => settingsPage(c, '🌙 Sleep & screensaver', 'The tablet ca
   { k: 'sleep.start', l: 'Sleep at', t: 'time' }, { k: 'sleep.end', l: 'Wake at', t: 'time' },
   { k: 'sleep.mode', l: 'While asleep show', t: 'select', o: [['clock', 'Dim clock'], ['dim', 'Darkened screen with clock'], ['black', 'Black screen'], ['photos', 'Photo slideshow']] }
 ], ['screensaver', 'sleep']);
+
+// ---------------------------------------------------------------- Smart Home (Home Assistant)
+const HA_ICON = { light: '💡', switch: '🔌', input_boolean: '🔘', fan: '🌀', climate: '🌡️', cover: '🪟', lock: '🔒', scene: '🎬', script: '📜', button: '🔲', input_button: '🔲',
+  automation: '🤖', media_player: '📺', camera: '📷', sensor: '📈', binary_sensor: '🚪', weather: '⛅', vacuum: '🧹', person: '🧑', device_tracker: '📍', input_number: '🔢',
+  number: '🔢', input_select: '📋', select: '📋', alarm_control_panel: '🛡️', sun: '☀️', update: '⬆️', siren: '🚨', humidifier: '💧', water_heater: '♨️', valve: '🚰', lawn_mower: '🌱' };
+const haIcon = id => HA_ICON[String(id).split('.')[0]] || '•';
+let HA = null, HA_ENTS = null;
+async function haLoad() {
+  HA = await api('GET', '/api/admin/ha');
+  HA_ENTS = HA.status.state === 'connected' ? await api('GET', '/api/admin/ha/entities').catch(() => []) : [];
+}
+const haName = id => { const e = (HA_ENTS || []).find(x => x.id === id); return e ? e.name : id; };
+async function haSave(patch, quiet) {
+  const r = await api('PUT', '/api/admin/ha', patch);
+  HA.config = r.config; HA.status = r.status;
+  if (!quiet) toast('Saved');
+  return r;
+}
+function haChip(id, extra) {
+  return `<span class="ha-chip" data-id="${esc(id)}"><span>${haIcon(id)}</span><span class="n">${esc(haName(id))}</span>${extra || ''}</span>`;
+}
+// Device picker: search + tick boxes, grouped by kind.
+function haPicker(title, selected, onPick) {
+  const sel = new Set(selected);
+  const list = HA_ENTS || [];
+  const dlg = dialog(title, `<input type="search" id="hp-q" placeholder="Search ${list.length} devices and sensors" style="margin-bottom:10px">
+    <div class="hp-list" id="hp-list">${list.map(e => `<label class="hp-row" data-t="${esc((e.name + ' ' + e.id).toLowerCase())}"><input type="checkbox" value="${esc(e.id)}" ${sel.has(e.id) ? 'checked' : ''}>
+      <span class="ic">${haIcon(e.id)}</span><span class="n">${esc(e.name)}<small>${esc(e.id)}</small></span><span class="st">${esc(e.state + (e.unit ? ' ' + e.unit : ''))}</span></label>`).join('') || '<div class="empty">No devices found.</div>'}</div>`, {
+    saveLabel: 'Done',
+    onSave: async body => {
+      const picked = $$('input[type=checkbox]', body).filter(x => x.checked).map(x => x.value);
+      // keep the existing order, add new ones at the end
+      const order = selected.filter(x => picked.includes(x)).concat(picked.filter(x => !selected.includes(x)));
+      await onPick(order);
+      return true;
+    }
+  });
+  const q = $('#hp-q', dlg);
+  q.oninput = () => { const v = q.value.toLowerCase(); $$('.hp-row', dlg).forEach(r => r.style.display = r.dataset.t.includes(v) ? '' : 'none'); };
+  setTimeout(() => q.focus(), 50);
+}
+
+SECTIONS.smarthome = async c => {
+  c.innerHTML = '<h1>💡 Smart Home</h1><p class="lead">Loading…</p>';
+  try { await haLoad(); } catch (e) { c.innerHTML = `<h1>💡 Smart Home</h1><div class="panel">${esc(e.message)}</div>`; return; }
+  const cf = HA.config, st = HA.status, connected = st.state === 'connected';
+  const pill = !st.configured ? '<span class="ha-pill off">Not connected</span>'
+    : connected ? `<span class="ha-pill ok">● Connected · Home Assistant ${esc(st.version)} · ${st.entities} entities</span>`
+    : st.state === 'connecting' ? '<span class="ha-pill wait">Connecting…</span>'
+    : `<span class="ha-pill bad">⚠ ${esc(st.error || 'Not connected')}</span>`;
+  const hasPin = !!DB.settings.parentPin;
+  c.innerHTML = `<h1>💡 Smart Home</h1>
+    <p class="lead">Control your Home Assistant devices from the Smart Home tab and a Home screen widget. Prisma Sky’s server connects to Home Assistant — the iPad never sees your token, and it can only control the devices you choose here.</p>
+    <div class="panel"><div class="row" style="align-items:center"><h2 style="margin:0">1. Connect to Home Assistant</h2><span class="spacer"></span>${pill}</div>
+      <div class="ha-form">
+        <label class="f"><span>Home Assistant address</span><input type="url" id="ha-url" value="${esc(cf.url)}" placeholder="http://homeassistant.local:8123"></label>
+        <label class="f"><span>Long-lived access token</span><input type="password" id="ha-token" autocomplete="off" placeholder="${cf.tokenSet ? 'Saved (' + esc(cf.tokenHint) + ') — paste a new one to replace it' : 'Paste the token here'}"></label>
+      </div>
+      <details class="hint" style="margin:6px 0 0"><summary>How do I get a token?</summary>
+        <ol style="margin:8px 0 0;padding-left:20px;line-height:1.6">
+          <li>In Home Assistant, click your name at the bottom of the left sidebar.</li>
+          <li>Open the <b>Security</b> tab and scroll to <b>Long-lived access tokens</b>.</li>
+          <li>Click <b>Create token</b>, name it “Prisma Sky”, and copy it — it’s only shown once.</li>
+        </ol>
+        <p style="margin:8px 0 0">Use the address you’d type into a browser on your home network. A local <b>http://</b> address is the most reliable; Home Assistant behind HTTPS needs a valid certificate.</p></details>
+      <div class="row" style="margin-top:12px"><button class="btn" id="ha-test">Test connection</button><button class="btn primary" id="ha-save">${st.configured ? 'Save' : 'Save & connect'}</button>
+        <span id="ha-msg" class="hint" style="margin:0"></span>${cf.tokenSet ? '<span class="spacer"></span><button class="btn ghost danger small" id="ha-forget">Disconnect</button>' : ''}</div></div>
+    <div id="ha-more"></div>`;
+  const msg = (t, bad) => { const m = $('#ha-msg'); m.textContent = t; m.style.color = bad ? 'var(--danger,#d33)' : 'var(--muted)'; };
+  $('#ha-test').onclick = async () => {
+    msg('Connecting…');
+    try { const r = await api('POST', '/api/admin/ha/test', { url: $('#ha-url').value, token: $('#ha-token').value }); msg(`✅ Connected to Home Assistant ${r.version} — ${r.entities} entities found.`); }
+    catch (e) { msg(e.message, true); }
+  };
+  $('#ha-save').onclick = async () => {
+    const url = $('#ha-url').value.trim(), token = $('#ha-token').value.trim();
+    if (!url) return msg('Enter your Home Assistant address', true);
+    if (!token && !cf.tokenSet) return msg('Paste a long-lived access token', true);
+    msg('Connecting…');
+    try {
+      await api('POST', '/api/admin/ha/test', { url, token });
+      await haSave({ url, token }, true);
+      for (let i = 0; i < 20 && HA.status.state !== 'connected'; i++) { await new Promise(r => setTimeout(r, 400)); HA = await api('GET', '/api/admin/ha'); }
+      await reload(); toast('Connected to Home Assistant'); SECTIONS.smarthome(c);
+    } catch (e) { msg(e.message, true); }
+  };
+  if ($('#ha-forget')) $('#ha-forget').onclick = async () => {
+    if (!confirm('Disconnect from Home Assistant? Your layout choices are kept.')) return;
+    await haSave({ clearToken: true }, true); await reload(); SECTIONS.smarthome(c);
+  };
+  if (!st.configured) return;
+  if (!connected) {
+    $('#ha-more').innerHTML = '<div class="panel"><p class="hint" style="margin:0">Once Prisma Sky can reach Home Assistant, you can choose what appears on the tablet here.</p></div>';
+    return;
+  }
+
+  const more = $('#ha-more');
+  more.innerHTML = `<div class="panel"><h2>2. Choose what appears in the Smart Home tab</h2>
+      <div class="ha-src">
+        <label class="ha-opt ${cf.source === 'lovelace' ? 'on' : ''}"><input type="radio" name="ha-src" value="lovelace" ${cf.source === 'lovelace' ? 'checked' : ''}><b>Use a Home Assistant dashboard</b><small>Design it in Home Assistant; edits show up on the tablet automatically.</small></label>
+        <label class="ha-opt ${cf.source === 'manual' ? 'on' : ''}"><input type="radio" name="ha-src" value="manual" ${cf.source === 'manual' ? 'checked' : ''}><b>Pick devices here</b><small>Choose devices and sort them into groups in this console.</small></label>
+      </div>
+      <div id="ha-src-body"></div></div>
+    <div class="panel"><h2>3. Home screen widget</h2>
+      <p class="hint" style="margin-top:0">Favorite devices for the <b>💡 Smart Home</b> widget. Add the widget under <a href="#layout">Home layout</a>.</p>
+      <div class="ha-chips" id="ha-favs">${(cf.favorites || []).map(id => haChip(id, `<button class="x" data-rm="${esc(id)}" title="Remove">✕</button>`)).join('') || '<span class="hint">No favorites yet.</span>'}</div>
+      <div class="row" style="margin-top:10px"><button class="btn small" id="ha-fav-add">＋ Choose favorites</button></div></div>
+    <div class="panel"><h2>4. Ask for the parent PIN</h2>
+      <p class="hint" style="margin-top:0">${hasPin ? 'The tablet asks for the parent PIN before these actions. Locking and closing never ask.' : 'Set a parent PIN under <a href="#settings">Settings</a> to protect these actions.'}</p>
+      <label class="check"><input type="checkbox" data-pin="locks" ${cf.pin.locks ? 'checked' : ''}> Unlocking doors</label>
+      <label class="check"><input type="checkbox" data-pin="garage" ${cf.pin.garage ? 'checked' : ''}> Opening garage doors and gates</label>
+      <label class="check"><input type="checkbox" data-pin="alarm" ${cf.pin.alarm ? 'checked' : ''}> Disarming the alarm</label></div>`;
+  $$('input[name=ha-src]', more).forEach(r => r.onchange = async () => { await haSave({ source: r.value }); SECTIONS.smarthome(c); });
+  $$('[data-pin]', more).forEach(x => x.onchange = () => haSave({ pin: Object.assign({}, cf.pin, { [x.dataset.pin]: x.checked }) }));
+  $('#ha-fav-add').onclick = () => haPicker('Favorites for the Home screen', cf.favorites || [], async ids => { await haSave({ favorites: ids }); SECTIONS.smarthome(c); });
+  $$('#ha-favs [data-rm]').forEach(b => b.onclick = async () => { await haSave({ favorites: cf.favorites.filter(x => x !== b.dataset.rm) }); SECTIONS.smarthome(c); });
+
+  const body = $('#ha-src-body');
+  if (cf.source === 'lovelace') {
+    body.innerHTML = `<div class="row" style="align-items:flex-end;margin-top:12px"><label class="f" style="flex:1;max-width:420px"><span>Dashboard</span><select id="ha-dash"><option>Loading…</option></select></label>
+      <button class="btn small" id="ha-reload" title="Read the dashboard again">↻ Refresh</button></div>
+      <p class="hint">Tip: in Home Assistant, go to <b>Settings → Dashboards → Add dashboard</b> and make one just for Prisma Sky. Every card’s devices become tiles here; headings and titles become groups, and each view becomes a tab.</p>
+      <div id="ha-preview"></div>`;
+    let dashes = [];
+    try { dashes = await api('GET', '/api/admin/ha/dashboards'); } catch (e) {}
+    $('#ha-dash').innerHTML = dashes.map(d => `<option value="${esc(d.url_path)}" ${d.url_path === (cf.dashboard || '') ? 'selected' : ''}>${esc(d.title)}</option>`).join('');
+    const showPreview = async () => {
+      const pv = $('#ha-preview'); pv.innerHTML = '<p class="hint">Reading the dashboard…</p>';
+      let L;
+      try { L = (await api('POST', '/api/admin/ha/refresh', {})).layout; } catch (e) { pv.innerHTML = `<div class="warn">${esc(e.message)}</div>`; return; }
+      const hidden = new Set(HA.config.hidden || []);
+      pv.innerHTML = (L.warnings || []).map(w => `<div class="warn">${esc(w)}</div>`).join('') +
+        (L.views.length ? `<p class="hint">Tap a device to hide it from the tablet. ${hidden.size ? hidden.size + ' hidden.' : ''}</p>` : '') +
+        L.views.map(v => `<div class="ha-view"><div class="ha-vt">${esc(v.title)}</div>${v.groups.map(g => `<div class="ha-group">${g.title ? `<div class="ha-gt">${esc(g.title)}</div>` : ''}<div class="ha-chips">${
+          g.items.map(i => i.e ? haChip(i.e).replace('class="ha-chip"', `class="ha-chip toggle${hidden.has(i.e) ? ' hid' : ''}" title="${hidden.has(i.e) ? 'Hidden — click to show' : 'Click to hide'}"`).replace(`<span class="n">${esc(haName(i.e))}</span>`, `<span class="n">${esc(i.name || haName(i.e))}</span>`) : `<span class="ha-chip text">📝 ${esc((i.text || '').slice(0, 40))}</span>`).join('')}</div></div>`).join('')}</div>`).join('');
+      $$('.ha-chip.toggle', pv).forEach(ch => ch.onclick = async () => {
+        const id = ch.dataset.id, h = new Set(HA.config.hidden || []);
+        h.has(id) ? h.delete(id) : h.add(id);
+        await haSave({ hidden: [...h] }, true);
+        ch.classList.toggle('hid', h.has(id));
+      });
+    };
+    $('#ha-dash').onchange = async e => { await haSave({ dashboard: e.target.value }, true); showPreview(); };
+    $('#ha-reload').onclick = showPreview;
+    showPreview();
+  } else {
+    const groups = (cf.manual || []).map(g => ({ title: g.title, entities: g.entities.slice() }));
+    const saveGroups = async () => { await haSave({ manual: groups }, true); drawGroups(); };
+    const drawGroups = () => {
+      body.innerHTML = groups.map((g, gi) => `<div class="ha-mgroup" data-gi="${gi}"><div class="row" style="align-items:center">
+          <input type="text" class="ha-gtitle" value="${esc(g.title)}" placeholder="Group name (e.g. Living Room)" style="max-width:320px">
+          <span class="spacer"></span>${gi > 0 ? '<button class="btn small ghost" data-up title="Move up">↑</button>' : ''}<button class="btn small" data-add>＋ Devices</button><button class="btn small ghost danger" data-del title="Remove group">✕</button></div>
+        <div class="ha-chips" style="margin-top:8px">${g.entities.map((id, ei) => haChip(id, `${ei > 0 ? `<button class="x" data-left="${ei}" title="Move left">‹</button>` : ''}<button class="x" data-rm="${ei}" title="Remove">✕</button>`)).join('') || '<span class="hint">No devices yet.</span>'}</div></div>`).join('') +
+        `<div class="row" style="margin-top:12px"><button class="btn small" id="ha-gadd">＋ Add a group</button></div>`;
+      $$('.ha-mgroup', body).forEach(el => {
+        const g = groups[+el.dataset.gi];
+        $('.ha-gtitle', el).onchange = e => { g.title = e.target.value; saveGroups(); };
+        $('[data-add]', el).onclick = () => haPicker('Devices for ' + (g.title || 'this group'), g.entities, async ids => { g.entities = ids; await saveGroups(); });
+        $('[data-del]', el).onclick = () => { if (g.entities.length && !confirm('Remove this group?')) return; groups.splice(+el.dataset.gi, 1); saveGroups(); };
+        const up = $('[data-up]', el); if (up) up.onclick = () => { const i = +el.dataset.gi; groups.splice(i - 1, 0, groups.splice(i, 1)[0]); saveGroups(); };
+        $$('[data-rm]', el).forEach(b => b.onclick = () => { g.entities.splice(+b.dataset.rm, 1); saveGroups(); });
+        $$('[data-left]', el).forEach(b => b.onclick = () => { const i = +b.dataset.left; g.entities.splice(i - 1, 0, g.entities.splice(i, 1)[0]); saveGroups(); });
+      });
+      $('#ha-gadd').onclick = () => { groups.push({ title: '', entities: [] }); drawGroups(); $$('.ha-gtitle', body).pop().focus(); };
+    };
+    if (!groups.length) groups.push({ title: '', entities: [] });
+    drawGroups();
+  }
+};
 
 SECTIONS.photos = c => {
   c.innerHTML = `<h1>🖼️ Photos</h1><p class="lead">Photos are used by the Photo frame widget, the Photos tab and the screensaver. Large photos are automatically resized so older iPads don’t run out of memory. (HEIC: export as JPEG first.)</p>

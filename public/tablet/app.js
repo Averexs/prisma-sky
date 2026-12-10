@@ -391,6 +391,7 @@
     tick();
     slideTick(true);
     if (S.page === 'photos') { loadVisibleThumbs(); if (PV.i >= 0 && $('pv')) showViewerPhoto(); }
+    if (typeof haAfterRender === 'function') haAfterRender();
   }
   function navTabs() { return filter(settings().tabs, function (t) { return t.enabled !== false; }); }
   function showSettingsBtn() { return settings().showSettingsButton !== false; }
@@ -2347,11 +2348,405 @@
         if (d.version !== S.version) refreshState();
       }
       setTimeout(poll, 8000);
+      setTimeout(haPoll, 500);
+      setInterval(function () { if (haVisible()) haCams(false); }, 10000);
     });
   }
 
   window.addEventListener('resize', function () { scale(); requestRender(); });
   window.addEventListener('orientationchange', function () { setTimeout(function () { scale(); render(); }, 300); });
+  // ------------------------------------------------------------------ smart home (Home Assistant)
+  // The server holds the Home Assistant connection; we poll it for the states of
+  // the devices on the layout and patch the tiles in place.
+  var HAS = { seq: 0, states: {}, status: '', error: '', view: 0, at: 0, timer: null, pend: {}, camAt: 0 };
+  function haInfo() { return (S.data && S.data.ha) || { configured: false, views: [], favorites: [] }; }
+  function haDom(id) { return String(id).split('.')[0]; }
+  function haSt(id) { return HAS.states[id] || null; }
+  var HA_ICONS = { light: '💡', switch: '🔌', input_boolean: '🔘', fan: '🌀', climate: '🌡️', cover: '🪟', lock: '🔒', scene: '🎬', script: '📜', button: '🔲', input_button: '🔲',
+    automation: '🤖', media_player: '📺', camera: '📷', sensor: '📈', binary_sensor: '⚪', weather: '⛅', vacuum: '🧹', person: '🧑', device_tracker: '📍', input_number: '🔢',
+    number: '🔢', input_select: '📋', select: '📋', alarm_control_panel: '🛡️', sun: '☀️', update: '⬆️', siren: '🚨', humidifier: '💧', water_heater: '♨️', valve: '🚰', lawn_mower: '🌱', timer: '⏲️', counter: '🔢', event: '🔔' };
+  var HA_DC = { door: '🚪', garage_door: '🚗', window: '🪟', opening: '🚪', motion: '🏃', occupancy: '🏃', presence: '🏠', moisture: '💧', smoke: '🔥', gas: '⚠️', carbon_monoxide: '⚠️',
+    temperature: '🌡️', humidity: '💧', battery: '🔋', power: '⚡', energy: '⚡', illuminance: '☀️', garage: '🚗', gate: '🚧', blind: '🪟', shade: '🪟', curtain: '🪟', shutter: '🪟',
+    tv: '📺', speaker: '🔊', receiver: '🔊', outlet: '🔌', plug: '🔌', lock: '🔒', vibration: '〰️', sound: '🔊', problem: '⚠️', connectivity: '📶', pm25: '🌫️', co2: '🌫️' };
+  function haIcon(id, st) {
+    var d = haDom(id), a = (st && st.a) || {}, s = st ? st.s : '';
+    if (d === 'lock') return s === 'unlocked' || s === 'open' ? '🔓' : '🔒';
+    if (d === 'person' || d === 'device_tracker') return s === 'home' ? '🏠' : '🧑';
+    if (d === 'weather') return { sunny: '☀️', 'clear-night': '🌙', partlycloudy: '⛅', cloudy: '☁️', rainy: '🌧️', pouring: '🌧️', snowy: '🌨️', lightning: '🌩️', 'lightning-rainy': '⛈️', fog: '🌫️', windy: '💨' }[s] || '⛅';
+    if (d === 'binary_sensor' && a.device_class === 'opening' && s === 'on') return '🔓';
+    if (a.device_class && HA_DC[a.device_class] && d !== 'light') return HA_DC[a.device_class];
+    return HA_ICONS[d] || '•';
+  }
+  function haName(item, st) { return item.name || (st && st.a.friendly_name) || item.e; }
+  function cap(s) { s = String(s || '').replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); }
+  function haNum(v) { var n = Number(v); if (!isFinite(n)) return v; return Math.abs(n) >= 100 ? String(Math.round(n)) : String(Math.round(n * 10) / 10); }
+  function haDeg(v) { return v == null ? '' : haNum(v) + '°'; }
+  // Is the device "on" (lit up tile)?
+  function haOn(id, st) {
+    if (!st) return false;
+    var d = haDom(id), s = st.s;
+    if (d === 'climate') return s !== 'off' && s !== 'unavailable';
+    if (d === 'cover' || d === 'valve') return s === 'open' || s === 'opening' || s === 'closing';
+    if (d === 'lock') return s === 'unlocked' || s === 'open' || s === 'jammed';
+    if (d === 'media_player') return s === 'playing' || s === 'on' || s === 'paused' || s === 'buffering';
+    if (d === 'vacuum' || d === 'lawn_mower') return s === 'cleaning' || s === 'mowing' || s === 'returning';
+    if (d === 'person' || d === 'device_tracker') return s === 'home';
+    if (d === 'alarm_control_panel') return s.indexOf('armed') === 0 || s === 'triggered';
+    return s === 'on';
+  }
+  function haWarn(id, st) {
+    if (!st) return false;
+    var d = haDom(id), dc = st.a.device_class;
+    if (d === 'lock') return st.s !== 'locked';
+    if ((d === 'cover') && (dc === 'garage' || dc === 'gate')) return st.s !== 'closed';
+    if (d === 'binary_sensor' && st.s === 'on' && /^(door|garage_door|window|opening|moisture|smoke|gas|carbon_monoxide|problem|safety|tamper)$/.test(dc || '')) return true;
+    if (d === 'alarm_control_panel') return st.s === 'triggered';
+    return false;
+  }
+  function haStateText(id, st) {
+    if (!st) return 'Not found';
+    var d = haDom(id), a = st.a, s = st.s;
+    if (s === 'unavailable') return 'Unavailable';
+    if (s === 'unknown' && d !== 'scene' && d !== 'button' && d !== 'input_button') return '—';
+    switch (d) {
+      case 'light': return s === 'on' ? (a.brightness != null ? Math.round(a.brightness / 2.55) + '%' : 'On') : 'Off';
+      case 'fan': return s === 'on' ? (a.percentage != null ? a.percentage + '%' : 'On') : 'Off';
+      case 'climate':
+        var act = a.hvac_action ? cap(a.hvac_action) : cap(s);
+        return (a.current_temperature != null ? haDeg(a.current_temperature) + ' · ' : '') + (s === 'off' ? 'Off' : act + (a.temperature != null ? ' to ' + haDeg(a.temperature) : ''));
+      case 'water_heater': return cap(s) + (a.temperature != null ? ' · ' + haDeg(a.temperature) : '');
+      case 'cover': case 'valve':
+        return cap(s) + (a.current_position != null && s === 'open' && a.current_position < 100 ? ' · ' + a.current_position + '%' : '');
+      case 'lock': return cap(s);
+      case 'scene': case 'script': return s === 'on' ? 'Running…' : 'Tap to run';
+      case 'button': case 'input_button': return 'Tap to press';
+      case 'media_player':
+        if (s === 'playing' || s === 'paused') return (s === 'paused' ? '⏸ ' : '▶ ') + (a.media_title || a.app_name || cap(s)) + (a.media_artist ? ' · ' + a.media_artist : '');
+        return cap(s);
+      case 'binary_sensor':
+        var dc = a.device_class || '';
+        if (/^(door|garage_door|window|opening)$/.test(dc)) return s === 'on' ? 'Open' : 'Closed';
+        if (/^(motion|occupancy|presence)$/.test(dc)) return s === 'on' ? 'Detected' : 'Clear';
+        if (dc === 'moisture') return s === 'on' ? 'Wet' : 'Dry';
+        if (dc === 'lock') return s === 'on' ? 'Unlocked' : 'Locked';
+        if (dc === 'connectivity') return s === 'on' ? 'Connected' : 'Disconnected';
+        if (dc === 'battery') return s === 'on' ? 'Low' : 'Normal';
+        if (/^(smoke|gas|carbon_monoxide|problem|safety|sound|vibration|tamper)$/.test(dc)) return s === 'on' ? 'Detected' : 'Clear';
+        return s === 'on' ? 'On' : 'Off';
+      case 'sensor': case 'input_number': case 'number': case 'counter':
+        return haNum(s) + (a.unit_of_measurement ? (a.unit_of_measurement.length <= 2 && a.unit_of_measurement !== 'lx' ? '' : ' ') + a.unit_of_measurement : '');
+      case 'person': case 'device_tracker': return s === 'home' ? 'Home' : s === 'not_home' ? 'Away' : cap(s);
+      case 'weather': return cap(s) + (a.temperature != null ? ' · ' + haDeg(a.temperature) : '');
+      case 'vacuum': return cap(s) + (a.battery_level != null ? ' · 🔋' + a.battery_level + '%' : '');
+      case 'alarm_control_panel': return cap(s.replace('armed_', 'Armed ').replace('_', ' '));
+      case 'sun': return s === 'above_horizon' ? 'Up' : 'Down';
+      case 'update': return s === 'on' ? 'Update available' : 'Up to date';
+      case 'camera': return '';
+      default: return cap(s);
+    }
+  }
+  // tap = do the obvious thing; complex devices open a sheet
+  var HA_TOGGLE = { light: 1, switch: 1, input_boolean: 1, fan: 1, automation: 1, siren: 1, humidifier: 1 };
+  var HA_RUN = { scene: 1, script: 1, button: 1, input_button: 1 };
+  function haHasMore(id, st) {
+    var d = haDom(id), a = (st && st.a) || {};
+    if (d === 'light') { var m = a.supported_color_modes || []; return m.length && !(m.length === 1 && m[0] === 'onoff'); }
+    if (d === 'fan') return a.percentage != null;
+    return false;
+  }
+  function haTileColor(id, st) {
+    if (!st || !haOn(id, st)) return '';
+    var d = haDom(id), a = st.a;
+    if (d === 'light' && a.rgb_color && a.rgb_color.length === 3) return 'rgb(' + a.rgb_color.join(',') + ')';
+    if (d === 'light') return '#ffc94a';
+    if (d === 'climate') return a.hvac_action === 'cooling' || st.s === 'cool' ? '#4aa3ff' : a.hvac_action === 'idle' ? '' : '#ff8a3d';
+    return '';
+  }
+  function haSig(item, st) { return st ? st.s + '|' + JSON.stringify(st.a) : 'x'; }
+  function haTile(item, compact) {
+    if (item.text) return '<div class="ha-tile ha-text wide">' + (item.title ? '<b>' + esc(item.title) + '</b><br>' : '') + esc(item.text) + '</div>';
+    var id = item.e, st = haSt(id), d = haDom(id), on = haOn(id, st), warn = haWarn(id, st);
+    var cls = 'ha-tile' + (haHasMore(id, st) && !compact ? ' has-more' : '') + (on ? ' on' : '') + (warn ? ' warn' : '') + (!st || st.s === 'unavailable' ? ' unav' : '') + (item.wide && !compact ? ' wide' : '') + (d === 'camera' ? ' cam' : '');
+    var attrs = ' data-he="' + esc(id) + '"' + (item.name ? ' data-hn="' + esc(item.name) + '"' : '') + (item.wide ? ' data-hw="1"' : '') + (compact ? ' data-hc="1"' : '') + ' data-sig="' + esc(haSig(item, st)) + '"';
+    if (d === 'camera') {
+      return '<div class="' + cls + '" data-a="ha-tap" data-x="' + esc(id) + '"' + attrs + '><div class="ha-cam" data-cam="' + esc(id) + '"></div>' +
+        '<div class="ha-camname">' + esc(haName(item, st)) + '</div></div>';
+    }
+    var col = haTileColor(id, st);
+    var h = '<div class="' + cls + '" data-a="ha-tap" data-x="' + esc(id) + '"' + attrs + '>' +
+      '<span class="ha-ic"' + (col ? ' style="background:' + col + '"' : '') + '>' + haIcon(id, st) + '</span>' +
+      '<span class="ha-tx"><span class="ha-n">' + esc(haName(item, st)) + '</span><span class="ha-s">' + esc(haStateText(id, st)) + '</span></span>';
+    if (haHasMore(id, st) && !compact) h += '<span class="ha-more" data-a="ha-sheet" data-x="' + esc(id) + '">⋯</span>';
+    return h + '</div>';
+  }
+  function haBadge(item) {
+    var st = haSt(item.e);
+    return '<span class="ha-badge' + (haWarn(item.e, st) ? ' warn' : '') + '" data-a="ha-tap" data-x="' + esc(item.e) + '" data-hb="1">' + haIcon(item.e, st) + ' ' +
+      esc(haStateText(item.e, st)) + '</span>';
+  }
+
+  PAGES.smarthome = function () {
+    var info = haInfo();
+    if (!info.configured) return header('Smart Home') + '<div class="pc"><div class="empty" style="padding:2rem">Connect Home Assistant in the admin console under <b>Smart Home</b>.</div></div>';
+    var views = info.views || [];
+    if (HAS.view >= views.length) HAS.view = 0;
+    var right = '';
+    if (views.length > 1) {
+      right = '<div class="ha-views hscroll">';
+      each(views, function (v, i) { right += '<span class="chip' + (i === HAS.view ? ' on' : '') + '" data-a="ha-view" data-x="' + i + '">' + esc(v.title) + '</span>'; });
+      right += '</div>';
+    }
+    var h = header('Smart Home', '', S.phone ? '' : right);
+    h += '<div class="pc"><div class="scroll" data-sk="ha-' + HAS.view + '"><div class="ha-wrap">';
+    if (S.phone && right) h += right;
+    if (HAS.status === 'error' || (HAS.seq && HAS.status && HAS.status !== 'connected')) h += '<div class="ha-banner">⚠️ ' + esc(HAS.error || 'Can’t reach Home Assistant right now.') + '</div>';
+    var v = views[HAS.view];
+    if (!v) h += '<div class="empty" style="padding:2rem">No devices to show yet. Choose a dashboard or devices in the admin console under <b>Smart Home</b>.</div>';
+    else each(v.groups, function (g) {
+      if (g.badges) { h += '<div class="ha-badges">' + map(g.items, haBadge).join('') + '</div>'; return; }
+      if (g.title) h += '<div class="ha-gt">' + esc(g.title) + '</div>';
+      h += '<div class="ha-grid">' + map(g.items, function (it) { return haTile(it); }).join('') + '</div>';
+    });
+    return h + '</div></div></div>';
+  };
+  W.smarthome = function (o, wid) {
+    var info = haInfo();
+    var right = '<span class="more" data-a="nav" data-x="smarthome">All ›</span>';
+    if (!info.configured) return card(o.title || 'Smart Home', '<div class="empty">Connect Home Assistant in the admin console.</div>');
+    if (!info.favorites.length) return card(o.title || 'Smart Home', '<div class="empty">Pick favorite devices in the admin console under Smart Home.</div>', right, wid);
+    return card(o.title || 'Smart Home', '<div class="ha-grid compact">' + map(info.favorites, function (e) { return haTile({ e: e }, true); }).join('') + '</div>', right, wid);
+  };
+
+  // Replace tiles whose state changed. Never while a finger is down.
+  function haPatch() {
+    if (S.touching) { setTimeout(haPatch, 300); return; }
+    each(toArr(document.querySelectorAll('[data-he]')), function (el) {
+      var item = { e: el.getAttribute('data-he'), name: el.getAttribute('data-hn') || '', wide: !!el.getAttribute('data-hw') };
+      if (el.getAttribute('data-sig') === haSig(item, haSt(item.e))) return;
+      var tmp = document.createElement('div'); tmp.innerHTML = haTile(item, !!el.getAttribute('data-hc'));
+      var nu = tmp.firstChild, cam = el.querySelector('.ha-cam');
+      if (cam && nu.querySelector('.ha-cam')) nu.querySelector('.ha-cam').style.backgroundImage = cam.style.backgroundImage;
+      el.parentNode.replaceChild(nu, el);
+    });
+    each(toArr(document.querySelectorAll('[data-hb]')), function (el) {
+      var e = el.getAttribute('data-x'), tmp = document.createElement('div'); tmp.innerHTML = haBadge({ e: e });
+      if (tmp.firstChild.innerHTML !== el.innerHTML || tmp.firstChild.className !== el.className) el.parentNode.replaceChild(tmp.firstChild, el);
+    });
+    if (S.modal && S.modal.haE && !S.modal.haBusy) haSheetRefresh();
+  }
+  function haCams(force) {
+    if (document.hidden || S.saver) return;
+    var now = Date.now();
+    if (!force && now - HAS.camAt < 9000) return;
+    HAS.camAt = now;
+    each(toArr(document.querySelectorAll('[data-cam]')), function (el) {
+      var w = Math.min(1200, Math.round((el.offsetWidth || 400) * (window.devicePixelRatio || 1)));
+      var src = '/api/ha/camera/' + encodeURIComponent(el.getAttribute('data-cam')) + '?w=' + w + '&t=' + now;
+      var img = new Image();
+      img.onload = function () { el.style.backgroundImage = 'url(' + src + ')'; el.className = el.className.replace(' err', ''); };
+      img.onerror = function () { if (el.className.indexOf(' err') < 0) el.className += ' err'; };
+      img.src = src;
+    });
+  }
+  function haVisible() {
+    return S.page === 'smarthome' || !!document.querySelector('[data-he]') || !!(S.modal && S.modal.haE);
+  }
+  function haPoll() {
+    clearTimeout(HAS.timer);
+    var info = haInfo();
+    if (!info.configured || document.hidden) { HAS.timer = setTimeout(haPoll, 15000); return; }
+    req('GET', '/api/ha/state?since=' + HAS.seq, null, function (err, d) {
+      HAS.at = Date.now();
+      if (!err && d && !d.same) {
+        HAS.seq = d.seq; HAS.status = d.status; HAS.error = d.error || '';
+        var st = d.states || {};
+        // keep an optimistic value briefly, until Home Assistant reports a change
+        for (var k in HAS.pend) {
+          if (HAS.pend[k].until > Date.now() && HAS.states[k] && st[k] && haSig({}, st[k]) === HAS.pend[k].from) st[k] = HAS.states[k];
+          else delete HAS.pend[k];
+        }
+        HAS.states = st;
+        haPatch();
+        if (S.page === 'smarthome' && !document.querySelector('.ha-banner') !== (HAS.status === 'connected' || !HAS.status)) requestRender();
+      }
+      haCams(false);
+      var fast = S.page === 'smarthome' || (S.modal && S.modal.haE);
+      HAS.timer = setTimeout(haPoll, err ? 8000 : fast ? 1500 : haVisible() ? 4000 : 20000);
+    });
+  }
+  function haAfterRender() {
+    if (!haInfo().configured) return;
+    if (haVisible()) {
+      if (Date.now() - HAS.at > 2500) haPoll();
+      haCams(true);
+    }
+  }
+
+  // ---- actions
+  function haNeedsPin(id, action) {
+    var info = haInfo(), pin = info.pin || {}, st = haSt(id), d = haDom(id), dc = st && st.a.device_class;
+    if (!settings().hasPin) return false;
+    if (d === 'lock' && pin.locks && (action === 'unlock' || action === 'open' || (action === 'toggle' && st && st.s === 'locked'))) return true;
+    if ((d === 'cover' || d === 'valve') && pin.garage && (dc === 'garage' || dc === 'gate') && (action === 'open' || action === 'position' || action === 'toggle')) return true;
+    if (d === 'alarm_control_panel' && pin.alarm && action === 'disarm') return true;
+    return false;
+  }
+  function haOptimistic(id, action, value) {
+    var st = haSt(id); if (!st) return;
+    var d = haDom(id), from = haSig({}, st), n = { s: st.s, a: JSON.parse(JSON.stringify(st.a)), lc: st.lc };
+    if (action === 'toggle' && HA_TOGGLE[d]) n.s = st.s === 'on' ? 'off' : 'on';
+    else if (action === 'brightness') { n.s = value > 0 ? 'on' : 'off'; n.a.brightness = Math.round(value * 2.55); }
+    else if (action === 'percentage') { n.s = value > 0 ? 'on' : 'off'; n.a.percentage = value; }
+    else if (action === 'temp') n.a.temperature = value;
+    else if (action === 'hvac') n.s = value;
+    else if (action === 'volume') n.a.volume_level = value / 100;
+    else if (action === 'option') n.s = value;
+    else if (action === 'lock') n.s = 'locking';
+    else if (action === 'unlock') n.s = 'unlocking';
+    else if (action === 'open') n.s = 'opening';
+    else if (action === 'close') n.s = 'closing';
+    else if (action === 'play_pause') n.s = st.s === 'playing' ? 'paused' : 'playing';
+    else return;
+    HAS.states[id] = n; HAS.pend[id] = { until: Date.now() + 4000, from: HAS.pend[id] ? HAS.pend[id].from : from };
+    haPatch();
+  }
+  function haSend(id, action, value, pin) {
+    if (pin == null && haNeedsPin(id, action)) {
+      var keep = S.modal && S.modal.haE ? S.modal.haE : null;
+      requirePin(function (p) { haSend(id, action, value, p); if (keep) haSheet(keep); });
+      return;
+    }
+    haOptimistic(id, action, value);
+    req('POST', '/api/ha/act', { e: id, action: action, value: value, pin: pin || '' }, function (err, d) {
+      if (err) {
+        delete HAS.pend[id];
+        if (d && d.pin) { requirePin(function (p) { haSend(id, action, value, p); }); return; }
+        toast('⚠️ ' + err);
+      }
+      HAS.seq = 0; setTimeout(haPoll, 350);
+    });
+  }
+  A['ha-view'] = function (i) { HAS.view = Number(i) || 0; render(); };
+  A['ha-tap'] = function (id) {
+    var st = haSt(id), d = haDom(id);
+    if (!st || st.s === 'unavailable') { haSheet(id); return; }
+    if (HA_TOGGLE[d]) { haSend(id, 'toggle'); return; }
+    if (HA_RUN[d]) {
+      haSend(id, 'run');
+      var el = document.querySelector('[data-he="' + id + '"] .ha-s'); if (el) el.innerHTML = '✓ Done';
+      return;
+    }
+    haSheet(id);
+  };
+  A['ha-sheet'] = function (id) { haSheet(id); };
+  A['ha-do'] = function (id, spec) {
+    var i = String(spec).indexOf(':'), action = i < 0 ? spec : spec.slice(0, i), value = i < 0 ? undefined : spec.slice(i + 1);
+    if (value !== undefined && /^-?\d+(\.\d+)?$/.test(value)) value = Number(value);
+    if (action === 'color') value = map(String(value).split(','), Number);
+    haSend(id, action, value);
+  };
+  // thermostat +/-: change the number right away, send once tapping stops
+  var haTempTimer = null;
+  A['ha-temp'] = function (id, delta) {
+    var st = haSt(id); if (!st) return;
+    var step = st.a.target_temp_step || (st.a.temperature_unit === '°C' ? 0.5 : 1);
+    var cur = S.modal.haTemp != null ? S.modal.haTemp : (st.a.temperature != null ? st.a.temperature : st.a.current_temperature || 70);
+    var v = Math.round((cur + Number(delta) * step) / step) * step;
+    if (st.a.min_temp != null) v = Math.max(st.a.min_temp, v);
+    if (st.a.max_temp != null) v = Math.min(st.a.max_temp, v);
+    S.modal.haTemp = v; S.modal.haBusy = true;
+    var el = $('ha-target'); if (el) el.innerHTML = haDeg(v);
+    clearTimeout(haTempTimer);
+    haTempTimer = setTimeout(function () { if (S.modal) { S.modal.haBusy = false; S.modal.haTemp = null; } haSend(id, 'temp', v); }, 900);
+  };
+  // sliders (brightness, volume, position, fan speed)
+  document.addEventListener('change', function (e) {
+    var t = e.target, act = t && t.getAttribute && t.getAttribute('data-ha-act');
+    if (!act) return;
+    if (S.modal) S.modal.haBusy = false;
+    haSend(t.getAttribute('data-ha-e'), act, Number(t.value));
+  }, false);
+  document.addEventListener('input', function (e) {
+    var t = e.target; if (!t || !t.getAttribute || !t.getAttribute('data-ha-act')) return;
+    if (S.modal) S.modal.haBusy = true;
+    var lab = $('ha-rv-' + t.getAttribute('data-ha-act')); if (lab) lab.innerHTML = t.value + '%';
+  }, false);
+
+  // ---- detail sheet
+  function haRange(id, act, label, v) {
+    return '<div class="ha-rng"><div class="ha-rl"><span>' + label + '</span><b id="ha-rv-' + act + '">' + Math.round(v) + '%</b></div>' +
+      '<input type="range" min="0" max="100" step="1" value="' + Math.round(v) + '" data-ha-act="' + act + '" data-ha-e="' + esc(id) + '"></div>';
+  }
+  function haBtn(id, spec, label, cls) { return '<span class="btn ' + (cls || '') + '" data-a="ha-do" data-x="' + esc(id) + '" data-y="' + esc(spec) + '">' + label + '</span>'; }
+  function haSheetBody(id) {
+    var st = haSt(id), d = haDom(id);
+    if (!st) return '<p class="muted">This device isn’t available in Home Assistant right now.</p>';
+    var a = st.a, s = st.s, h = '<div class="ha-sh-top"><span class="ha-ic big' + (haOn(id, st) ? ' on' : '') + '"' + (haTileColor(id, st) ? ' style="background:' + haTileColor(id, st) + '"' : '') + '>' + haIcon(id, st) + '</span>' +
+      '<div><div class="ha-sh-s">' + esc(haStateText(id, st) || cap(s)) + '</div>' + (st.lc ? '<div class="muted small">Changed ' + timeAgo(st.lc) + '</div>' : '') + '</div></div>';
+    if (s === 'unavailable') return h + '<p class="muted">Home Assistant says this device is unavailable.</p>';
+    if (d === 'light') {
+      h += '<div class="ha-row">' + haBtn(id, 'on', 'On', s === 'on' ? 'primary' : '') + haBtn(id, 'off', 'Off', s !== 'on' ? 'primary' : '') + '</div>';
+      if (haHasMore(id, st)) h += haRange(id, 'brightness', 'Brightness', s === 'on' && a.brightness != null ? a.brightness / 2.55 : 0);
+      var cm = a.supported_color_modes || [];
+      if (cm.join(',').match(/rgb|hs|xy/)) {
+        h += '<div class="ha-colors">';
+        each([[255, 180, 100], [255, 255, 255], [255, 80, 60], [255, 160, 40], [255, 230, 60], [80, 220, 100], [60, 160, 255], [150, 90, 255], [255, 90, 200]], function (c) {
+          h += '<span class="ha-sw" style="background:rgb(' + c.join(',') + ')" data-a="ha-do" data-x="' + esc(id) + '" data-y="color:' + c.join(',') + '"></span>';
+        });
+        h += '</div>';
+      }
+    } else if (d === 'fan') {
+      h += '<div class="ha-row">' + haBtn(id, 'on', 'On', s === 'on' ? 'primary' : '') + haBtn(id, 'off', 'Off', s !== 'on' ? 'primary' : '') + '</div>';
+      if (a.percentage != null) h += haRange(id, 'percentage', 'Speed', s === 'on' ? a.percentage : 0);
+    } else if (d === 'climate' || d === 'water_heater') {
+      var tgt = a.temperature;
+      if (tgt != null) h += '<div class="ha-thermo"><span class="btn icon big" data-a="ha-temp" data-x="' + esc(id) + '" data-y="-1">−</span><div><div class="ha-target" id="ha-target">' + haDeg(tgt) + '</div><div class="muted small">' +
+        (a.current_temperature != null ? 'Now ' + haDeg(a.current_temperature) : 'Target') + '</div></div><span class="btn icon big" data-a="ha-temp" data-x="' + esc(id) + '" data-y="1">+</span></div>';
+      else if (a.target_temp_low != null) h += '<p class="muted">Range ' + haDeg(a.target_temp_low) + ' – ' + haDeg(a.target_temp_high) + ' (change it in Home Assistant)</p>';
+      if (a.hvac_modes && a.hvac_modes.length) {
+        h += '<div class="ha-row wrap">';
+        each(a.hvac_modes, function (m) { h += haBtn(id, 'hvac:' + m, ({ heat_cool: 'Auto', fan_only: 'Fan' }[m]) || cap(m), m === s ? 'primary' : ''); });
+        h += '</div>';
+      }
+    } else if (d === 'cover' || d === 'valve') {
+      h += '<div class="ha-row">' + haBtn(id, 'open', '▲ Open') + haBtn(id, 'stop', '■ Stop') + haBtn(id, 'close', '▼ Close') + '</div>';
+      if (d === 'cover' && a.current_position != null) h += haRange(id, 'position', 'Position', a.current_position);
+    } else if (d === 'lock') {
+      h += '<div class="ha-row">' + haBtn(id, 'lock', '🔒 Lock', s === 'locked' ? 'primary' : '') + haBtn(id, 'unlock', '🔓 Unlock', s === 'unlocked' ? 'primary' : '') + '</div>';
+    } else if (d === 'media_player') {
+      if (s !== 'off') h += '<div class="ha-row">' + haBtn(id, 'previous', '⏮') + haBtn(id, 'play_pause', s === 'playing' ? '⏸' : '▶', 'primary') + haBtn(id, 'next', '⏭') + '</div>';
+      if (a.volume_level != null) h += haRange(id, 'volume', 'Volume', a.volume_level * 100);
+      h += '<div class="ha-row">' + haBtn(id, s === 'off' ? 'on' : 'off', s === 'off' ? 'Turn on' : 'Turn off') + '</div>';
+    } else if (d === 'vacuum' || d === 'lawn_mower') {
+      h += '<div class="ha-row">' + haBtn(id, d === 'vacuum' ? 'start' : 'toggle', '▶ Start', 'primary') + (d === 'vacuum' ? haBtn(id, 'dock', '⌂ Dock') : '') + '</div>';
+    } else if (d === 'input_select' || d === 'select') {
+      h += '<div class="ha-row wrap">';
+      each(a.options || [], function (o) { h += haBtn(id, 'option:' + o, esc(o), o === s ? 'primary' : ''); });
+      h += '</div>';
+    } else if (d === 'camera') {
+      h = '<div class="ha-cam big" data-cam="' + esc(id) + '"></div>';
+    } else if (HA_RUN[d]) {
+      h += '<div class="ha-row">' + haBtn(id, 'run', d === 'scene' ? 'Activate' : d === 'script' ? 'Run' : 'Press', 'primary') + '</div>';
+    } else if (HA_TOGGLE[d]) {
+      h += '<div class="ha-row">' + haBtn(id, 'on', 'On', s === 'on' ? 'primary' : '') + haBtn(id, 'off', 'Off', s !== 'on' ? 'primary' : '') + '</div>';
+    }
+    return h;
+  }
+  function haSheet(id) {
+    var st = haSt(id), title = (st && st.a.friendly_name) || id;
+    var it = document.querySelector('[data-he="' + id + '"]'); if (it && it.getAttribute('data-hn')) title = it.getAttribute('data-hn');
+    openModal({ title: title, body: '<div id="ha-sheet">' + haSheetBody(id) + '</div>', wide: haDom(id) === 'camera' });
+    S.modal.haE = id; S.modal.haSig = haSig({}, st);
+    if (haDom(id) === 'camera') haCams(true);
+    haPoll();
+  }
+  function haSheetRefresh() {
+    var id = S.modal.haE, st = haSt(id), box = $('ha-sheet');
+    if (!box || haDom(id) === 'camera') { haCams(false); return; }
+    var sig = haSig({}, st); if (sig === S.modal.haSig) return;
+    S.modal.haSig = sig; box.innerHTML = haSheetBody(id);
+  }
+
   window.addEventListener('pageshow', function () { refreshState(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { refreshState(); loadWeather(); } });
 

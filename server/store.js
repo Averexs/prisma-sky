@@ -50,7 +50,8 @@ function defaultSettings() {
       { id: 'meals', label: 'Meals', icon: '🍽️', enabled: true },
       { id: 'recipes', label: 'Recipes', icon: '📖', enabled: true },
       { id: 'lists', label: 'Lists', icon: '📝', enabled: true },
-      { id: 'photos', label: 'Photos', icon: '🖼️', enabled: true }
+      { id: 'photos', label: 'Photos', icon: '🖼️', enabled: true },
+      { id: 'smarthome', label: 'Smart Home', icon: '💡', enabled: false } // switched on when Home Assistant is connected
     ],
     showSettingsButton: true,  // ⚙️ Settings button in the dashboard's menu (opens the admin console)
     defaultCalendarView: 'week', // month | week | day | schedule

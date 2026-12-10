@@ -4,6 +4,17 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.8.0 — 2026-12-09
+
+### Added
+- **Smart Home (Home Assistant).** A new 💡 Smart Home tab and Home screen widget for your Home Assistant devices: lights (brightness and color), switches, fans, thermostats, locks, garage doors, blinds, scenes, scripts, media players, vacuums, sensors, door and motion sensors, people, and camera snapshots.
+  - Set it up in **Admin → Smart Home** with your Home Assistant address and a long-lived access token. The Smart Home tab turns on automatically once connected.
+  - **Use a Lovelace dashboard as the layout:** make a dashboard for Prisma Sky in Home Assistant and pick it. Views become tabs, headings become groups, cards become tiles, and edits in Home Assistant appear on the tablet within seconds. Or pick devices and groups in the admin console instead.
+  - Live updates: changes made anywhere show on the tablet within a second or two. When Home Assistant restarts, the layout stays up with a notice and reconnects by itself.
+  - The token stays on the server; the tablet can only control the devices on its layout.
+  - Optional parent PIN for unlocking doors, opening garage doors and gates, and disarming the alarm.
+  - Tiles are drawn by Prisma Sky, so they're fast on old iPads and adapt to the iPhone layout.
+
 ## 1.7.1 — 2026-12-09
 
 ### Fixed
