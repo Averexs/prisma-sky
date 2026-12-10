@@ -4,6 +4,12 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.10.0 — 2026-12-09
+
+### Added
+- **Widgets auto-size to their grid box.** Make a widget bigger in the Home layout editor and its text, icons and spacing grow with it; make it smaller and they shrink. Compact widgets such as Weather, Month calendar, Text and Family grow to fill their box. List widgets (Agenda, Chores, Lists, Meals, Countdowns, Smart Home) grow in proportion to their size, shrink a little before they start scrolling, and never cut off their title. The clock already sized itself and is unchanged.
+- Each widget has an **Auto-size to fit the widget** option (on by default) and a **Size** setting for a fixed size when auto-size is off.
+
 ## 1.9.0 — 2026-12-09
 
 ### Added

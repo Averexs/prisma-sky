@@ -578,7 +578,11 @@ SECTIONS.layout = c => {
     if (!w) { p.innerHTML = '<h2>Widget settings</h2><p class="hint" style="color:var(--muted)">Select a widget on the canvas to edit it.</p>'; return; }
     const d = WIDGETS[w.type];
     const fields = [{ k: 'x', l: 'Column', t: 'number', min: 0 }, { k: 'y', l: 'Row', t: 'number', min: 0 }, { k: 'w', l: 'Width', t: 'number', min: 1 }, { k: 'h', l: 'Height', t: 'number', min: 1 }]
-      .concat(d.fields.map(f => Object.assign({}, f, { k: 'options.' + f.k })));
+      .concat(d.fields.map(f => Object.assign({}, f, { k: 'options.' + f.k })))
+      .concat(['clock', 'photos', 'iframe'].includes(w.type) ? [] : [
+        { k: 'options.autoscale', l: 'Auto-size to fit the widget', t: 'checkbox', def: true, hint: 'Text and icons grow or shrink with the widget’s size' },
+        { k: 'options.scale', l: 'Size (when auto-size is off)', t: 'number', def: 1, step: 0.1, min: 0.5, max: 3 }
+      ]);
     p.innerHTML = `<div class="row"><h2 style="margin:0">${d.icon} ${esc(d.name)}</h2><span class="spacer"></span><button class="btn small danger" id="le-del">Remove</button></div>
       ${d.hint ? `<p class="hint" style="color:var(--muted)">${d.hint}</p>` : ''}<div class="formroot" style="margin-top:12px">${formHtml(fields, w)}</div>`;
     const root = $('.formroot', p);

@@ -171,8 +171,8 @@ Tapping a light, switch or fan toggles it. Tapping a scene or script runs it. Th
 
 ## Customizing the dashboard
 
-- **Home layout:** drag and resize widgets on a 12×8 grid. Click a widget to set its options (for example, an agenda for just one child, a specific grocery list, or photo timing). You can change the grid size and spacing.
-- **Widgets:** Clock, Weather, Agenda, Month calendar, Chores, Today's meals, List, Countdowns, Photo frame, Message board, Star chart, Family, Text/note, Web embed.
+- **Home layout:** drag and resize widgets on a 12×8 grid. Click a widget to set its options (for example, an agenda for just one child, a specific grocery list, or photo timing). You can change the grid size and spacing. Widgets **auto-size to their box**: make one bigger and its text and icons grow with it. You can switch this off per widget and set a fixed size instead.
+- **Widgets:** Clock, Weather, Agenda, Month calendar, Chores, Today's meals, List, Countdowns, Photo frame, Message board, Star chart, Family, Text/note, Smart Home, Web embed.
 - **Appearance:** theme presets, colors, light/dark/auto, font, text size, corner roundness, background photo.
 - **Navigation tabs:** show, hide, reorder, rename or re-icon the Home / Calendar / Chores / Rewards / Meals / Lists / Photos tabs.
 - **Tablet permissions:** choose which things can be edited on the tablet itself.

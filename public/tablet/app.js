@@ -392,6 +392,7 @@
     tick();
     slideTick(true);
     if (S.page === 'photos') { loadVisibleThumbs(); if (PV.i >= 0 && $('pv')) showViewerPhoto(); }
+    fitWidgets();
     if (typeof haAfterRender === 'function') haAfterRender();
   }
   function navTabs() { return filter(settings().tabs, function (t) { return t.enabled !== false; }); }
@@ -688,10 +689,69 @@
         pxW = mainW * w.w / cols; pxH = mainH * w.h / rows;
       }
       var inner = fn(w.options || {}, w.id, { w: pxW - gap, h: pxH - gap });
-      h += '<div class="widget" style="' + style + '"><div class="wi" style="position:absolute;top:' + gap / 2 + 'px;left:' + gap / 2 + 'px;right:' + gap / 2 + 'px;bottom:' + gap / 2 + 'px">' + inner + '</div></div>';
+      var o = w.options || {};
+      h += '<div class="widget" style="' + style + '"><div class="wi" style="position:absolute;top:' + gap / 2 + 'px;left:' + gap / 2 + 'px;right:' + gap / 2 + 'px;bottom:' + gap / 2 + 'px">' +
+        '<div class="wsc" data-wid="' + esc(w.id) + '" data-wt="' + esc(w.type) + '" data-fit="' + (o.autoscale === false ? 'off' : 'auto') + '" data-scale="' + (Number(o.scale) || 1) + '">' + inner + '</div></div></div>';
     });
     return h + '</div>';
   };
+
+  // ---- widgets scale to the size of their box
+  // Each widget's content is laid out at a size that fills its grid box, then
+  // zoomed with a CSS transform: bigger boxes get bigger text, small ones
+  // shrink a little before they scroll. Results are cached until the box or
+  // the content changes, so this costs nothing on most refreshes.
+  var FIT_SKIP = { clock: 1, photos: 1, iframe: 1 };                 // size themselves
+  var FIT_FILL = { weather: 1, minical: 1, text: 1, members: 1 };    // compact: grow to fill the box
+  // default size of each widget in grid cells (matches the admin's widget sizes)
+  var FIT_DEF = { weather: [4, 2], countdowns: [4, 2], agenda: [4, 5], minical: [4, 4], chores: [4, 4], meals: [3, 3], list: [3, 3], notes: [3, 3],
+    stars: [3, 3], text: [3, 2], members: [4, 2], smarthome: [4, 3] };
+  var fitCache = {};
+  function setScale(el, k) {
+    var pct = (100 / k).toFixed(3) + '%';
+    el.style.width = pct; el.style.height = pct;
+    var t = k === 1 ? '' : 'scale(' + k.toFixed(4) + ')';
+    el.style.webkitTransform = t; el.style.transform = t;
+  }
+  function clipped(x) { return x && x.scrollWidth > x.clientWidth + 1; }
+  function contentFits(el, k, boxH) {
+    setScale(el, k);
+    el.className = 'wsc wmeasure';
+    var c = el.firstChild, need = c ? c.offsetHeight : 0;
+    // titles and device names must not be cut off
+    var bad = clipped(el.querySelector('.wh .grow')) || clipped(el.querySelector('.ha-grid.compact .ha-n')) || (c && c.scrollWidth > c.offsetWidth + 2);
+    el.className = 'wsc';
+    return !bad && need * k <= boxH + 1;
+  }
+  function fitWidgets() {
+    if (S.page !== 'home' || S.phone) return;
+    var r = rem(), cellW = 4.8 * r, cellH = 6 * r; // a grid cell on a reference iPad layout
+    each(toArr(document.querySelectorAll('.wsc')), function (el) {
+      var type = el.getAttribute('data-wt');
+      if (FIT_SKIP[type]) return;
+      if (el.getAttribute('data-fit') === 'off') { setScale(el, Math.max(0.4, Math.min(3, Number(el.getAttribute('data-scale')) || 1))); return; }
+      var box = el.parentNode, bw = box.clientWidth, bh = box.clientHeight;
+      if (!bw || !bh) return;
+      var key = el.getAttribute('data-wid') + '|' + bw + 'x' + bh + '|' + el.innerHTML.length + '|' + r;
+      if (fitCache[key]) { setScale(el, fitCache[key]); return; }
+      // size from the box: bigger widget → bigger text (damped, so tall lists show more rows rather than huge text)
+      var def = FIT_DEF[type] || [4, 3];
+      var area = (bw / (def[0] * cellW)) * (bh / (def[1] * cellH));
+      var target = Math.max(0.85, Math.min(1.6, Math.pow(area, 0.35)));
+      var lo = Math.min(FIT_FILL[type] ? 0.7 : 0.85, target), hi = FIT_FILL[type] ? 2.6 : target, k;
+      if (contentFits(el, hi, bh)) k = hi;
+      else if (!FIT_FILL[type] && contentFits(el, target, bh)) k = target;
+      else if (!contentFits(el, lo, bh)) k = FIT_FILL[type] ? lo : Math.max(lo, Math.min(target, 0.9)); // too much: settle, then scroll
+      else {
+        var a = lo, b = hi;
+        for (var i = 0; i < 7; i++) { var m = (a + b) / 2; if (contentFits(el, m, bh)) a = m; else b = m; }
+        k = a;
+      }
+      k = Math.floor(k * 50) / 50;
+      setScale(el, k);
+      fitCache[key] = k;
+    });
+  }
 
   // ---- calendar
   PAGES.calendar = function () {
