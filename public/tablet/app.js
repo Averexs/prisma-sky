@@ -2749,11 +2749,24 @@
     if (!el || el.getAttribute('data-wired')) return;
     el.setAttribute('data-wired', '1');
     var fill = el.firstChild, lab = el.lastChild, cur = Number(el.getAttribute('data-v')) || 0, dragging = false, startV = cur;
+    // The label sits at the top of the bar. Once the fill reaches it, switch
+    // to dark or white text depending on how bright the fill color is.
+    var onFill = '#fff';
+    try {
+      var m = /(\d+)\D+(\d+)\D+(\d+)/.exec(window.getComputedStyle(fill).backgroundColor || '');
+      if (m && (0.299 * m[1] + 0.587 * m[2] + 0.114 * m[3]) / 255 > 0.6) onFill = '#1b1d24';
+    } catch (e) {}
+    function paintLabel() {
+      var covered = (lab.offsetTop + lab.offsetHeight / 2) >= el.offsetHeight * (1 - cur / 100);
+      lab.style.color = covered ? onFill : '';
+    }
     function at(y) {
       var r = el.getBoundingClientRect();
       cur = Math.max(0, Math.min(100, Math.round((r.bottom - y) / r.height * 100)));
       fill.style.height = cur + '%'; lab.innerHTML = cur ? cur + '%' : 'Off';
+      paintLabel();
     }
+    paintLabel();
     function begin(y) { dragging = true; startV = cur; if (S.modal) S.modal.haBusy = true; el.className = 'ha-dim active'; at(y); }
     function finish() {
       if (!dragging) return; dragging = false; el.className = 'ha-dim';

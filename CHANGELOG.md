@@ -4,6 +4,11 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.11.1 — 2026-12-10
+
+### Fixed
+- The dimmer's percentage was hard to read or invisible when the light was near 100%, especially with the dark theme (light text on a yellow fill). The label now switches to dark or white text, based on how bright the light's color is, whenever the fill reaches it. The bar also has a clearer outline on dark backgrounds.
+
 ## 1.11.0 — 2026-12-10
 
 ### Added
