@@ -87,7 +87,8 @@ $('#logout').addEventListener('click', async () => { await api('POST', '/api/adm
 // ---------------------------------------------------------------- helpers
 const memberOpts = (blank = 'Everyone') => [['', blank]].concat((DB.members || []).map(m => [m.id, `${m.avatar || ''} ${m.name}`]));
 const memberById = id => DB.members.find(m => m.id === id);
-const avatar = m => m ? `<span class="av" style="border-color:${esc(m.color)};background:${esc(m.color)}22">${esc(m.avatar || m.name[0])}</span>` : '';
+const avatar = m => !m ? '' : m.photo ? `<span class="av photo" style="border-color:${esc(m.color)};background-image:url('${esc(m.photo)}')"></span>`
+  : `<span class="av" style="border-color:${esc(m.color)};background:${esc(m.color)}22">${esc(m.avatar || m.name[0])}</span>`;
 const getPath = (o, p) => p.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
 function setPath(o, p, v) {
   const ks = p.split('.'); let cur = o;
@@ -275,7 +276,7 @@ const COLS = {
     title: 'Family', icon: '👨‍👩‍👧‍👦', single: 'family member',
     lead: 'Profiles color-code calendar events and own chores, stars and rewards.',
     fields: [
-      { k: 'name', l: 'Name' }, { k: 'avatar', l: 'Avatar (emoji)', t: 'emoji', def: '🙂' },
+      { k: 'name', l: 'Name' }, { k: 'avatar', l: 'Emoji (used when there’s no photo)', t: 'emoji', def: '🙂' },
       { k: 'color', l: 'Color', t: 'color', def: '#5b7cfa' }, { k: 'birthday', l: 'Birthday', t: 'date', hint: 'Shows on the calendar every year' },
       { k: 'stars', l: 'Stars', t: 'number', def: 0, min: 0 }
     ],
@@ -432,9 +433,22 @@ function editItem(col, item) {
   const def = COLS[col];
   const obj = item ? JSON.parse(JSON.stringify(item)) : Object.assign({}, def.newDefaults ? def.newDefaults() : {});
   if (!item) def.fields.forEach(f => { if (f.def !== undefined && getPath(obj, f.k) === undefined) setPath(obj, f.k, f.def); });
-  const dlg = dialog((item ? 'Edit ' : 'New ') + def.single, `<div class="formroot">${formHtml(def.fields, obj)}</div>${def.dialogExtra || ''}`, {
+  // family members: optional photo instead of the emoji
+  let avFile = null, avRemove = false;
+  const photoRow = col === 'members' ? `<div class="rc-photo-row av-row"><span class="av-prev" id="av-prev"></span>
+      <div><label class="btn small">Choose photo<input type="file" id="av-file" accept="image/*" hidden></label>
+      <button class="btn small ghost danger ${obj.photo ? '' : 'hidden'}" id="av-rm" type="button">Remove photo</button>
+      <div class="hint" style="color:var(--muted);font-size:12px;margin-top:6px">Optional. Shown instead of the emoji everywhere on the dashboard. It’s cropped to a circle automatically.</div></div></div>` : '';
+  const dlg = dialog((item ? 'Edit ' : 'New ') + def.single, `${photoRow}<div class="formroot">${formHtml(def.fields, obj)}</div>${def.dialogExtra || ''}`, {
     onSave: async body => {
       const data = readForm($('.formroot', body), obj);
+      if (col === 'members') {
+        if (!String(data.name || '').trim()) { toast('Enter a name', true); return false; }
+        const saved = await run(() => item ? api('PUT', `/api/admin/members/${item.id}`, data) : api('POST', '/api/admin/members', data));
+        if (avFile) { const fd = new FormData(); fd.append('photo', avFile); await run(() => api('POST', `/api/admin/members/${saved.id}/photo`, fd)); }
+        else if (avRemove && item && item.photo) await run(() => api('DELETE', `/api/admin/members/${item.id}/photo`));
+        toast('Saved'); await reload(); render(); return;
+      }
       if (col === 'events' && !data.allDay && !data.start) { toast('Pick a start time', true); return false; }
       if (col === 'chores' && !data.memberId) { toast('Choose who the chore is for', true); return false; }
       if (col === 'chores' && data.repeat && data.repeat.type === 'weekly' && !(data.repeat.days || []).length) { toast('Pick at least one weekday', true); return false; }
@@ -445,6 +459,23 @@ function editItem(col, item) {
   });
   const root = $('.formroot', dlg);
   wireForm(root, def.fields, obj, cur => Object.assign(obj, cur));
+  if (col === 'members') {
+    const prev = $('#av-prev', dlg);
+    const draw = () => {
+      const src = avFile ? URL.createObjectURL(avFile) : (!avRemove && obj.photo) || '';
+      const color = ($('[data-k=color]', dlg) || {}).value || obj.color || '#5b7cfa';
+      const emo = ($('[data-k=avatar]', dlg) || {}).value || obj.avatar || '🙂';
+      prev.style.borderColor = color;
+      prev.style.backgroundImage = src ? `url('${src}')` : '';
+      prev.style.backgroundColor = src ? '' : color + '22';
+      prev.textContent = src ? '' : emo;
+      $('#av-rm', dlg).classList.toggle('hidden', !src);
+    };
+    $('#av-file', dlg).onchange = e => { const f = e.target.files[0]; if (f) { avFile = f; avRemove = false; draw(); } };
+    $('#av-rm', dlg).onclick = () => { avFile = null; avRemove = true; $('#av-file', dlg).value = ''; draw(); };
+    dlg.addEventListener('input', draw); dlg.addEventListener('change', draw); dlg.addEventListener('click', () => setTimeout(draw, 50));
+    draw();
+  }
   if (col === 'calendars') {
     $('#cal-test', dlg).onclick = async () => {
       const url = $('[data-k=url]', dlg).value; $('#cal-test-res').textContent = 'Testing…';

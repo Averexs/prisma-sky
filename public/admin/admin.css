@@ -286,3 +286,8 @@ details.adv[open] > summary { margin-bottom: 4px; }
 .hp-row:last-child { border-bottom: 0; } .hp-row:hover { background: var(--bg); }
 .hp-row .n { flex: 1; min-width: 0; } .hp-row small { display: block; color: var(--muted); font-size: 11px; }
 .hp-row .st { color: var(--muted); font-size: 12px; white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+
+/* member photos */
+.av.photo { background-size: cover; background-position: center; color: transparent; }
+.av-row { margin-bottom: 14px; }
+.av-prev { display: inline-block; flex-shrink: 0; width: 72px; height: 72px; line-height: 66px; text-align: center; font-size: 36px; border-radius: 50%; border: 3px solid; background-size: cover; background-position: center; }

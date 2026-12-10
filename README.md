@@ -41,7 +41,7 @@ A self-hosted, Skylight-style family wall calendar and dashboard. It's built to 
 | Calendar sync (Google, iCloud, Outlook…) | ✅ Subscribe to any ICS/webcal feed, with color coding per person |
 | Calendar views | ✅ Day (one column per family member), Week, Month, List; filter by person |
 | Add events on the tablet | ✅ Local events with repeat (daily/weekly/biweekly/monthly/yearly), "delete this one / all" |
-| Family profiles | ✅ Name, emoji avatar, color, birthday (birthdays appear on the calendar automatically) |
+| Family profiles | ✅ Name, photo or emoji avatar, color, birthday (birthdays appear on the calendar automatically) |
 | Chore chart & routines | ✅ Per-person columns, morning/afternoon/evening groups, daily/weekday/monthly/one-off, tap to complete with a celebration |
 | Rewards / stars | ✅ Chores earn stars, kids redeem rewards, optional parent PIN |
 | Meal planning | ✅ Weekly grid, custom meal slots; plan a saved recipe with one tap; "🛒 Shop" adds the whole week's ingredients to your grocery list |

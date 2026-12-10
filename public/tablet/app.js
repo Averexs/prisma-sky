@@ -86,6 +86,7 @@
   function member(id) { return S.data ? byId(S.data.members, id) : null; }
   function avatar(m, cls) {
     if (!m) return '';
+    if (m.photo) return '<span class="av photo ' + (cls || '') + '" style="background-image:url(' + esc(m.photo) + ');border-color:' + esc(m.color) + '"></span>';
     return '<span class="av ' + (cls || '') + '" style="background:' + rgba(m.color, 0.22) + ';border-color:' + esc(m.color) + '">' + esc(m.avatar || m.name.charAt(0)) + '</span>';
   }
   function rem() { return parseFloat(document.documentElement.style.fontSize) || 16; }
@@ -573,7 +574,7 @@
     each(notes, function (n) {
       var m = member(n.memberId), col = n.color || (m ? m.color : '#ffd166');
       h += '<div class="note" style="background:' + rgba(col, 0.22) + '"><span class="x" data-a="note-del" data-x="' + n.id + '">×</span>' + esc(n.text) +
-        '<div class="by">' + (m ? esc(m.avatar + ' ' + m.name) + ' · ' : '') + timeAgo(n.at) + '</div></div>';
+        '<div class="by">' + (m ? (m.photo ? '' : esc(m.avatar || '') + ' ') + esc(m.name) + ' · ' : '') + timeAgo(n.at) + '</div></div>';
     });
     if (!notes.length) h = '<div class="empty">No messages. Tap + to leave one.</div>';
     return card(o.title || 'Message Board', h, '<span class="more" data-a="note-new">＋ Add</span>', wid);

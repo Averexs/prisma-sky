@@ -805,3 +805,6 @@ body.phone .ha-n { font-size: 0.9rem; } body.phone .ha-s { font-size: 0.78rem; }
 .ha-tile.has-more .ha-tx { padding-right: 1.5rem; }
 .ha-grid.compact .ha-n { white-space: nowrap; text-overflow: ellipsis; }
 body.phone .ha-tile.cam { padding: 0; min-height: 0; }
+
+/* member photos */
+.av.photo { background-size: cover; background-position: center; background-color: var(--surface2); color: transparent; }

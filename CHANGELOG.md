@@ -4,6 +4,11 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.9.0 — 2026-12-09
+
+### Added
+- **Photos for family members.** In Admin → Family, edit a person and choose **Choose photo**. The photo replaces their emoji everywhere on the dashboard: chore chart, calendar, rewards, stars and pickers. It's cropped to a circle around the face automatically and resized small so old iPads stay fast. **Remove photo** goes back to the emoji.
+
 ## 1.8.0 — 2026-12-09
 
 ### Added

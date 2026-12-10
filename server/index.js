@@ -669,9 +669,42 @@ app.put('/api/admin/:col/:id', (req, res, next) => {
   if (col === 'calendars') calendar.forget(arr[i].id);
   arr[i] = upd; store.touch(); res.json(upd);
 });
+// ---- family member photos (used instead of the emoji avatar) ----
+const AVATAR_DIR = path.join(store.PHOTO_DIR, 'avatars');
+fs.mkdirSync(AVATAR_DIR, { recursive: true });
+const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 }, fileFilter: (req, file, cb) => cb(null, /^image\//.test(file.mimetype)) });
+function deleteAvatar(webPath) {
+  if (!webPath || webPath.indexOf('/photos/avatars/') !== 0) return;
+  try { fs.unlinkSync(path.join(AVATAR_DIR, path.basename(webPath))); } catch (e) {}
+}
+app.post('/api/admin/members/:id/photo', (req, res) => {
+  avatarUpload.single('photo')(req, res, async err => {
+    if (err) return bad(res, err.code === 'LIMIT_FILE_SIZE' ? 'That photo is too large (25 MB max)' : err.message);
+    const m = db().members.find(x => x.id === req.params.id);
+    if (!m) return bad(res, 'Family member not found', 404);
+    if (!req.file) return bad(res, 'Choose a photo (JPEG or PNG)');
+    const file = m.id + '-' + Date.now().toString(36) + '.jpg';
+    try {
+      if (sharp) {
+        // square crop centred on the most interesting part (usually the face)
+        await sharp(req.file.buffer).rotate().resize(400, 400, { fit: 'cover', position: sharp.strategy.attention }).jpeg({ quality: 85, mozjpeg: true }).toFile(path.join(AVATAR_DIR, file));
+      } else fs.writeFileSync(path.join(AVATAR_DIR, file), req.file.buffer);
+    } catch (e) { return bad(res, 'That file couldn’t be read as a photo. Try a JPEG or PNG.'); }
+    deleteAvatar(m.photo);
+    m.photo = '/photos/avatars/' + file;
+    store.touch(); res.json(m);
+  });
+});
+app.delete('/api/admin/members/:id/photo', (req, res) => {
+  const m = db().members.find(x => x.id === req.params.id);
+  if (!m) return bad(res, 'Family member not found', 404);
+  deleteAvatar(m.photo); m.photo = ''; store.touch(); res.json(m);
+});
+
 app.delete('/api/admin/:col/:id', (req, res, next) => {
   const col = req.params.col;
   if (ADMIN_COLLECTIONS.indexOf(col) === -1) return next();
+  if (col === 'members') { const gone = db().members.find(x => x.id === req.params.id); if (gone) deleteAvatar(gone.photo); }
   db()[col] = db()[col].filter(x => x.id !== req.params.id);
   if (col === 'chores') Object.keys(db().choreDone).forEach(k => { if (k.indexOf(req.params.id + '|') === 0) delete db().choreDone[k]; });
   if (col === 'calendars') calendar.forget(req.params.id);
