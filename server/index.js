@@ -432,29 +432,58 @@ app.post('/api/recipes/import-file/commit', editingAllowed('recipes'), (req, res
     if (x.image) photos.push({ id: r.id, src: x.image });
   }
   store.touch();
+  const srcOf = {}; photos.forEach(p => { srcOf[p.id] = p.src; });
+  const job = startPhotoJob(added.map(r => ({ id: r.id, src: srcOf[r.id] })));
+  res.json({ imported: added.length, skipped: pv.recipes.length - added.length, photos: fileJobs.get(job).total, job });
+});
+// Background photo work for imported recipes: download the photo in the file,
+// then, if it's small and the recipe links to its original page, get the
+// full-size photo from that page instead.
+function startPhotoJob(tasks) {
+  tasks = tasks.filter(t => { const r = db().recipes.find(x => x.id === t.id); return r && (t.src || r.url); });
   const job = uid();
-  fileJobs.set(job, { total: photos.length, done: 0, failed: 0, finished: !photos.length });
-  res.json({ imported: added.length, skipped: pv.recipes.length - added.length, photos: photos.length, job });
-  // Photos in the background, three at a time.
-  if (photos.length) (async () => {
-    const st = fileJobs.get(job); let i = 0, sinceTouch = 0;
-    async function worker() {
-      while (i < photos.length) {
-        const p = photos[i++];
-        try {
-          const img = await recipes.imageFromFileEntry(p.src, p.id);
-          const r = db().recipes.find(x => x.id === p.id);
-          if (r && !r.image) r.image = img; else recipes.deleteImage(img);
-          if (++sinceTouch >= 5) { sinceTouch = 0; store.touch(); }
-        } catch (e) { st.failed++; }
-        st.done++;
-      }
+  const st = { total: tasks.length, done: 0, failed: 0, improved: 0, finished: !tasks.length };
+  fileJobs.set(job, st);
+  if (!tasks.length) return job;
+  let i = 0, sinceTouch = 0;
+  const setImage = (r, img) => { const old = r.image; r.image = img; if (old && old !== img) recipes.deleteImage(old); };
+  async function worker() {
+    while (i < tasks.length) {
+      const t = tasks[i++];
+      let r = db().recipes.find(x => x.id === t.id);
+      try {
+        if (t.src && r && !r.image) {
+          try { const img = await recipes.imageFromFileEntry(t.src, t.id); r = db().recipes.find(x => x.id === t.id); if (r && !r.image) setImage(r, img); else recipes.deleteImage(img); }
+          catch (e) { st.failed++; }
+        }
+        r = db().recipes.find(x => x.id === t.id);
+        if (r && r.url) {
+          const better = await recipes.sharperImage(r).catch(() => null);
+          r = db().recipes.find(x => x.id === t.id);
+          if (better && r) { setImage(r, better); st.improved++; }
+          else if (better) recipes.deleteImage(better);
+        }
+      } catch (e) { console.warn('[recipes] photo job:', e.message); }
+      st.done++;
+      if (++sinceTouch >= 3) { sinceTouch = 0; store.touch(); }
     }
-    await Promise.all([worker(), worker(), worker()]);
+  }
+  Promise.all([worker(), worker()]).then(() => {
     st.finished = true; store.touch();
-    if (st.failed) console.warn('[recipes] file import: ' + st.failed + ' of ' + st.total + ' photos could not be downloaded');
+    console.log('[recipes] photo job done: ' + st.total + ' recipes, ' + st.improved + ' sharper photos from original sites, ' + st.failed + ' failed downloads');
     setTimeout(() => fileJobs.delete(job), 3600000);
-  })();
+  });
+  return job;
+}
+// Re-check every recipe that has a small (or no) photo and a link to its original page.
+app.post('/api/recipes/sharpen-photos', editingAllowed('recipes'), async (req, res) => {
+  const tasks = [];
+  for (const r of db().recipes) {
+    if (!/^https?:\/\//i.test(r.url || '')) continue;
+    const size = r.image ? await recipes.storedImageSize(r.image).catch(() => null) : 0;
+    if (size != null && size < 700) tasks.push({ id: r.id });
+  }
+  res.json({ job: startPhotoJob(tasks), count: tasks.length });
 });
 app.get('/api/recipes/import-file/status/:job', (req, res) => {
   const st = fileJobs.get(req.params.job);

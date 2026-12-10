@@ -854,13 +854,21 @@ function wireFileImport(c) {
       } catch (e) { toast(e.message, true); $('#fi-go').disabled = false; }
     };
   };
+  $('#fi-sharpen', c).onclick = async e => {
+    e.target.disabled = true;
+    try {
+      const r = await api('POST', '/api/recipes/sharpen-photos', {});
+      if (!r.count) { toast('All recipe photos with a website link are already sharp'); e.target.disabled = false; return; }
+      watchPhotos(r.job, r.count, true);
+    } catch (err) { toast(err.message, true); e.target.disabled = false; }
+  };
   input.onchange = () => { const f = input.files[0]; input.value = ''; if (f) preview(f); };
   ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) preview(f); });
 }
 // Photos download in the background after a file import; refresh the grid as they arrive.
-function watchPhotos(job, total) {
+function watchPhotos(job, total, sharpening) {
   const tick = async () => {
     let st; try { st = await api('GET', '/api/recipes/import-file/status/' + job); } catch (e) { return; }
     if ($('#fi-panel') && !document.querySelector('.dlg-bg') && !$('#fi-preview').innerHTML) {
@@ -868,10 +876,18 @@ function watchPhotos(job, total) {
       await reload(); render(); window.scrollTo(0, y);
       if (f) { $('#rc-filter').value = f; $('#rc-filter').oninput({ target: $('#rc-filter') }); }
     }
-    if (st.finished) { if (st.failed) toast(`${st.failed} of ${st.total} photos couldn’t be downloaded`, true); return; }
+    if (st.finished) {
+      const b = $('#fi-sharpen'); if (b) b.disabled = false;
+      const parts = [];
+      if (st.improved) parts.push(`${st.improved} sharper photo${st.improved === 1 ? '' : 's'} from the original websites`);
+      else if (sharpening) parts.push('No sharper photos were found on the original websites');
+      if (st.failed) parts.push(`${st.failed} photo${st.failed === 1 ? '' : 's'} couldn’t be downloaded`);
+      if (parts.length) toast(parts.join(' · '), !st.improved && !!st.failed);
+      return;
+    }
     setTimeout(tick, 4000);
   };
-  toast(`Downloading ${total} photo${total === 1 ? '' : 's'} in the background…`);
+  toast(sharpening ? `Looking for sharper photos for ${total} recipe${total === 1 ? '' : 's'}… this runs in the background` : `Getting photos for ${total} recipe${total === 1 ? '' : 's'} in the background…`);
   setTimeout(tick, 3000);
 }
 
@@ -890,6 +906,8 @@ SECTIONS.recipes = c => {
       <label class="fi-drop" id="fi-drop"><input type="file" id="fi-file" accept=".json,.jsonld,.txt,.html,.htm,application/json,application/ld+json">
         <span>📁 <b>Choose an export file</b> or drop it here</span></label>
       <div id="fi-preview"></div>
+      <div class="row" style="margin-top:14px;align-items:center"><button class="btn small" id="fi-sharpen">✨ Get sharper photos</button>
+        <span class="hint" style="margin:0;color:var(--muted)">Replaces small or blurry recipe photos with the full-size photo from each recipe’s original website.</span></div>
       <p class="hint" style="margin:12px 0 0">Going the other way? <a href="/api/recipes/export.jsonld" download>Download all ${DB.recipes.length} recipes as JSON-LD</a> — RecipeSage, Tandoor and Prisma Sky can all import it.</p></div>
     <details class="panel adv" id="bm-details"><summary><b>Advanced:</b> save recipes from your browser with a bookmark</summary>${browserImportPanel()}</details>
     <div class="row" style="margin-bottom:12px"><input type="search" id="rc-filter" placeholder="Search ${rs.length} recipe${rs.length === 1 ? '' : 's'}" style="max-width:340px"></div>

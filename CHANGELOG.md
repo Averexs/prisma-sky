@@ -4,6 +4,12 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.7.1 — 2026-12-09
+
+### Fixed
+- **Sharper photos for imported recipes.** RecipeSage free accounts only keep a small 200×200 copy of each photo, so imported photos looked blurry. When a photo in the file is small (or missing) and the recipe links to its original website, Prisma Sky now downloads the full-size photo from that page instead. This happens automatically in the background during an import.
+- New **✨ Get sharper photos** button under Admin → Recipes → Import from another app fixes recipes you've already imported. Recipes without a website link keep their original photo.
+
 ## 1.7.0 — 2026-12-09
 
 ### Added

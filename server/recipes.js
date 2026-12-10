@@ -532,6 +532,29 @@ function toJsonLd(r, origin) {
   Object.keys(out).forEach(k => out[k] === undefined && delete out[k]);
   return out;
 }
+// Exported photos are often small (RecipeSage free accounts keep 200×200 copies).
+// If a recipe links to its original page, fetch the full-size photo from there.
+const SHARP_ENOUGH = 700; // longest side, px
+async function storedImageSize(webPath) {
+  if (!sharp || !webPath || webPath.indexOf('/photos/recipes/') !== 0) return null;
+  const m = await sharp(path.join(RECIPE_DIR, path.basename(webPath))).metadata();
+  return Math.max(m.width || 0, m.height || 0);
+}
+async function sharperImage(r) {
+  if (!sharp || !r || !/^https?:\/\//i.test(r.url || '')) return null;
+  const cur = r.image ? await storedImageSize(r.image).catch(() => null) : 0;
+  if (cur == null && r.image) return null;            // not one of our files
+  if (cur >= SHARP_ENOUGH) return null;
+  let found = null;
+  try { found = await importFromUrl(r.url); } catch (e) { return null; }
+  if (!found || !found.image) return null;
+  let img;
+  try { img = await fetchLimited(found.image, MAX_IMAGE, 'image/avif,image/webp,image/*,*/*;q=0.8'); } catch (e) { return null; }
+  const m = await sharp(img.buffer).metadata().catch(() => null);
+  const size = m ? Math.max(m.width || 0, m.height || 0) : 0;
+  if (!size || size <= cur * 1.25) return null;     // not meaningfully better
+  return saveImageBuffer(img.buffer, r.id);
+}
 function dedupeKey(r) { return String(r.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
 async function imageFromFileEntry(src, id) {
   const m = /^data:image\/[a-z+]+;base64,(.+)$/i.exec(src);
@@ -578,4 +601,4 @@ function summary(r) {
   };
 }
 
-module.exports = { toJsonLd, parseRecipeFile, dedupeKey, imageFromFileEntry, protectionName, importFromUrl, importFromHtml, parseRecipeText, extractUrl, parseRecipeHtml, downloadImage, saveImageBuffer, deleteImage, normalize, migrate, summary, isoMinutes, isPrivateIp };
+module.exports = { sharperImage, storedImageSize, toJsonLd, parseRecipeFile, dedupeKey, imageFromFileEntry, protectionName, importFromUrl, importFromHtml, parseRecipeText, extractUrl, parseRecipeHtml, downloadImage, saveImageBuffer, deleteImage, normalize, migrate, summary, isoMinutes, isPrivateIp };
