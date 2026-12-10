@@ -205,7 +205,7 @@ public/icons/      home-screen icons
 
 ## Raspberry Pi boot splash
 
-Running the dashboard on a Raspberry Pi? A Prisma Sky boot screen is in [`extras/raspberry-pi-splash`](extras/raspberry-pi-splash). Install it with one command on the Pi:
+Running the dashboard on a Raspberry Pi (Raspberry Pi OS or FullPageOS)? A Prisma Sky boot screen is in [`extras/raspberry-pi-splash`](extras/raspberry-pi-splash). Install it with one command on the Pi:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Averexs/prisma-sky/main/extras/raspberry-pi-splash/install.sh | sudo bash
