@@ -816,3 +816,13 @@ body.phone .ha-tile.cam { padding: 0; min-height: 0; }
 .wmeasure > .card { position: relative !important; top: auto; bottom: auto; height: auto; display: block; }
 .wmeasure .wb { flex: none; }
 .wmeasure .wb > .scroll, .wmeasure > .card > .scroll { position: relative !important; top: auto; bottom: auto; overflow: visible; }
+
+/* tap the icon for the dimmer */
+.ha-ic.tap.pressed { -webkit-transform: scale(0.9); transform: scale(0.9); }
+.ha-dimwrap { text-align: center; margin: 0.4rem 0 0.6rem; }
+.ha-dim { position: relative; display: inline-block; width: 7rem; height: 15rem; border-radius: 1.8rem; overflow: hidden; background: var(--surface2);
+  box-shadow: inset 0 0 0 1px rgba(127,127,127,0.18); cursor: ns-resize; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.ha-dimfill { position: absolute; left: 0; right: 0; bottom: 0; -webkit-transition: height 0.15s; transition: height 0.15s; }
+.ha-dim.active .ha-dimfill { -webkit-transition: none; transition: none; }
+.ha-dimlab { position: absolute; left: 0; right: 0; top: 1rem; font-weight: 800; font-size: 1.4rem; color: var(--text); }
+body.phone .ha-dim { height: 13rem; width: 6.5rem; }

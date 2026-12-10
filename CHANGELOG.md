@@ -4,6 +4,14 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.11.0 — 2026-12-10
+
+### Added
+- **Light dimmer, Home Assistant style.** On Smart Home tiles, in the tab and the Home screen widget, tapping the **icon** of a light opens a tall dimmer you drag up and down. You can also tap anywhere on it to jump to that brightness, and dragging to the bottom turns the light off. Color bulbs also get color swatches. Fans get the same control for speed. Tapping the rest of the tile still turns the device on or off.
+
+### Changed
+- The ⋯ button on light and fan tiles was replaced by tapping the icon.
+
 ## 1.10.0 — 2026-12-09
 
 ### Added

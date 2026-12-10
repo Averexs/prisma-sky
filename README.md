@@ -165,7 +165,7 @@ Prisma Sky can show and control your [Home Assistant](https://www.home-assistant
    - **Pick devices here.** Choose devices and sort them into named groups in the admin console.
 4. Pick **favorites** for the Home screen widget, and add the **💡 Smart Home** widget under **Home layout**.
 
-Tapping a light, switch or fan toggles it. Tapping a scene or script runs it. Thermostats, locks, garage doors, blinds, media players, vacuums and cameras open a panel with their controls. On lights and fans, tap **⋯** for brightness, speed and colors.
+Like in Home Assistant, tapping a light, switch or fan tile toggles it, and tapping its **icon** opens a big dimmer you drag up and down for brightness or fan speed, plus colors for color bulbs. Tapping a scene or script runs it. Thermostats, locks, garage doors, blinds, media players, vacuums and cameras open a panel with their controls.
 
 **Security:** the token stays on the Prisma Sky server, never on the iPad. The dashboard can only see and control the devices on its Smart Home layout. With a parent PIN set (Admin → Settings), unlocking doors, opening garage doors and gates, and disarming the alarm ask for it; locking and closing never do. Use a local `http://` address if you can. Home Assistant behind HTTPS needs a certificate the Prisma Sky container trusts.
 

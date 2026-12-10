@@ -2527,7 +2527,7 @@
   function haTile(item, compact) {
     if (item.text) return '<div class="ha-tile ha-text wide">' + (item.title ? '<b>' + esc(item.title) + '</b><br>' : '') + esc(item.text) + '</div>';
     var id = item.e, st = haSt(id), d = haDom(id), on = haOn(id, st), warn = haWarn(id, st);
-    var cls = 'ha-tile' + (haHasMore(id, st) && !compact ? ' has-more' : '') + (on ? ' on' : '') + (warn ? ' warn' : '') + (!st || st.s === 'unavailable' ? ' unav' : '') + (item.wide && !compact ? ' wide' : '') + (d === 'camera' ? ' cam' : '');
+    var cls = 'ha-tile' + (on ? ' on' : '') + (warn ? ' warn' : '') + (!st || st.s === 'unavailable' ? ' unav' : '') + (item.wide && !compact ? ' wide' : '') + (d === 'camera' ? ' cam' : '');
     var attrs = ' data-he="' + esc(id) + '"' + (item.name ? ' data-hn="' + esc(item.name) + '"' : '') + (item.wide ? ' data-hw="1"' : '') + (compact ? ' data-hc="1"' : '') + ' data-sig="' + esc(haSig(item, st)) + '"';
     if (d === 'camera') {
       return '<div class="' + cls + '" data-a="ha-tap" data-x="' + esc(id) + '"' + attrs + '><div class="ha-cam" data-cam="' + esc(id) + '"></div>' +
@@ -2535,9 +2535,8 @@
     }
     var col = haTileColor(id, st);
     var h = '<div class="' + cls + '" data-a="ha-tap" data-x="' + esc(id) + '"' + attrs + '>' +
-      '<span class="ha-ic"' + (col ? ' style="background:' + col + '"' : '') + '>' + haIcon(id, st) + '</span>' +
+      '<span class="ha-ic' + (HA_TOGGLE[d] ? ' tap' : '') + '"' + (HA_TOGGLE[d] ? ' data-a="ha-sheet" data-x="' + esc(id) + '"' : '') + (col ? ' style="background:' + col + '"' : '') + '>' + haIcon(id, st) + '</span>' +
       '<span class="ha-tx"><span class="ha-n">' + esc(haName(item, st)) + '</span><span class="ha-s">' + esc(haStateText(id, st)) + '</span></span>';
-    if (haHasMore(id, st) && !compact) h += '<span class="ha-more" data-a="ha-sheet" data-x="' + esc(id) + '">⋯</span>';
     return h + '</div>';
   }
   function haBadge(item) {
@@ -2738,6 +2737,41 @@
     return '<div class="ha-rng"><div class="ha-rl"><span>' + label + '</span><b id="ha-rv-' + act + '">' + Math.round(v) + '%</b></div>' +
       '<input type="range" min="0" max="100" step="1" value="' + Math.round(v) + '" data-ha-act="' + act + '" data-ha-e="' + esc(id) + '"></div>';
   }
+  // Home Assistant–style dimmer: a tall bar you drag up and down
+  function haDimmer(id, act, v, color) {
+    v = Math.round(v);
+    return '<div class="ha-dimwrap"><div class="ha-dim" data-ha-dim="' + act + '" data-ha-e="' + esc(id) + '" data-v="' + v + '">' +
+      '<div class="ha-dimfill" style="height:' + v + '%;background:' + (color || 'var(--accent)') + '"></div>' +
+      '<div class="ha-dimlab">' + (v ? v + '%' : 'Off') + '</div></div></div>';
+  }
+  function wireDimmer() {
+    var el = document.querySelector('[data-ha-dim]');
+    if (!el || el.getAttribute('data-wired')) return;
+    el.setAttribute('data-wired', '1');
+    var fill = el.firstChild, lab = el.lastChild, cur = Number(el.getAttribute('data-v')) || 0, dragging = false, startV = cur;
+    function at(y) {
+      var r = el.getBoundingClientRect();
+      cur = Math.max(0, Math.min(100, Math.round((r.bottom - y) / r.height * 100)));
+      fill.style.height = cur + '%'; lab.innerHTML = cur ? cur + '%' : 'Off';
+    }
+    function begin(y) { dragging = true; startV = cur; if (S.modal) S.modal.haBusy = true; el.className = 'ha-dim active'; at(y); }
+    function finish() {
+      if (!dragging) return; dragging = false; el.className = 'ha-dim';
+      if (S.modal) S.modal.haBusy = false;
+      haSend(el.getAttribute('data-ha-e'), el.getAttribute('data-ha-dim'), cur);
+    }
+    el.addEventListener('touchstart', function (e) { if (e.touches.length === 1) begin(e.touches[0].clientY); }, opts(true));
+    el.addEventListener('touchmove', function (e) { if (!dragging) return; if (e.cancelable) e.preventDefault(); at(e.touches[0].clientY); }, opts(false));
+    el.addEventListener('touchend', finish, false);
+    el.addEventListener('touchcancel', finish, false);
+    el.addEventListener('mousedown', function (e) {
+      if (lastTouchTap && Date.now() - lastTouchTap < 800) return;
+      e.preventDefault(); begin(e.clientY);
+      function mv(ev) { at(ev.clientY); }
+      function up() { document.removeEventListener('mousemove', mv, false); document.removeEventListener('mouseup', up, false); finish(); }
+      document.addEventListener('mousemove', mv, false); document.addEventListener('mouseup', up, false);
+    }, false);
+  }
   function haBtn(id, spec, label, cls) { return '<span class="btn ' + (cls || '') + '" data-a="ha-do" data-x="' + esc(id) + '" data-y="' + esc(spec) + '">' + label + '</span>'; }
   function haSheetBody(id) {
     var st = haSt(id), d = haDom(id);
@@ -2746,8 +2780,8 @@
       '<div><div class="ha-sh-s">' + esc(haStateText(id, st) || cap(s)) + '</div>' + (st.lc ? '<div class="muted small">Changed ' + timeAgo(st.lc) + '</div>' : '') + '</div></div>';
     if (s === 'unavailable') return h + '<p class="muted">Home Assistant says this device is unavailable.</p>';
     if (d === 'light') {
+      if (haHasMore(id, st)) h += haDimmer(id, 'brightness', s === 'on' ? (a.brightness != null ? a.brightness / 2.55 : 100) : 0, a.rgb_color && a.rgb_color.length === 3 ? 'rgb(' + a.rgb_color.join(',') + ')' : '#ffc94a');
       h += '<div class="ha-row">' + haBtn(id, 'on', 'On', s === 'on' ? 'primary' : '') + haBtn(id, 'off', 'Off', s !== 'on' ? 'primary' : '') + '</div>';
-      if (haHasMore(id, st)) h += haRange(id, 'brightness', 'Brightness', s === 'on' && a.brightness != null ? a.brightness / 2.55 : 0);
       var cm = a.supported_color_modes || [];
       if (cm.join(',').match(/rgb|hs|xy/)) {
         h += '<div class="ha-colors">';
@@ -2757,8 +2791,8 @@
         h += '</div>';
       }
     } else if (d === 'fan') {
+      if (a.percentage != null) h += haDimmer(id, 'percentage', s === 'on' ? a.percentage : 0);
       h += '<div class="ha-row">' + haBtn(id, 'on', 'On', s === 'on' ? 'primary' : '') + haBtn(id, 'off', 'Off', s !== 'on' ? 'primary' : '') + '</div>';
-      if (a.percentage != null) h += haRange(id, 'percentage', 'Speed', s === 'on' ? a.percentage : 0);
     } else if (d === 'climate' || d === 'water_heater') {
       var tgt = a.temperature;
       if (tgt != null) h += '<div class="ha-thermo"><span class="btn icon big" data-a="ha-temp" data-x="' + esc(id) + '" data-y="-1">−</span><div><div class="ha-target" id="ha-target">' + haDeg(tgt) + '</div><div class="muted small">' +
@@ -2798,6 +2832,7 @@
     var it = document.querySelector('[data-he="' + id + '"]'); if (it && it.getAttribute('data-hn')) title = it.getAttribute('data-hn');
     openModal({ title: title, body: '<div id="ha-sheet">' + haSheetBody(id) + '</div>', wide: haDom(id) === 'camera' });
     S.modal.haE = id; S.modal.haSig = haSig({}, st);
+    wireDimmer();
     if (haDom(id) === 'camera') haCams(true);
     haPoll();
   }
@@ -2805,7 +2840,7 @@
     var id = S.modal.haE, st = haSt(id), box = $('ha-sheet');
     if (!box || haDom(id) === 'camera') { haCams(false); return; }
     var sig = haSig({}, st); if (sig === S.modal.haSig) return;
-    S.modal.haSig = sig; box.innerHTML = haSheetBody(id);
+    S.modal.haSig = sig; box.innerHTML = haSheetBody(id); wireDimmer();
   }
 
   window.addEventListener('pageshow', function () { refreshState(); });
