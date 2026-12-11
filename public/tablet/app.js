@@ -2301,6 +2301,30 @@
   // Kiosk screens: a long press shouldn't open the browser's menu (text boxes keep theirs).
   document.addEventListener('contextmenu', function (ev) { if (!isField(ev.target)) ev.preventDefault(); }, false);
   document.addEventListener('dragstart', function (ev) { if (!isField(ev.target)) ev.preventDefault(); }, false);
+  // Hide the mouse pointer on touchscreens. A Pi's touch monitor often reports
+  // itself as a mouse, so the CSS media query alone misses it: hide the pointer
+  // when the screen has touch or is touched, and bring it back when a real mouse
+  // moves. ?cursor=hide / ?cursor=show forces it for this screen (remembered).
+  (function () {
+    var root = document.documentElement, lastTouch = 0, pref = '', hidden = false;
+    try {
+      var m = /[?&]cursor=(hide|show|auto)/.exec(location.search);
+      if (m) { if (m[1] === 'auto') localStorage.removeItem('ps_cursor'); else localStorage.setItem('ps_cursor', m[1]); }
+      pref = localStorage.getItem('ps_cursor') || '';
+    } catch (e) {}
+    function set(h) { if (h === hidden) return; hidden = h; if (h) root.className += ' no-cursor'; else root.className = root.className.replace(/\s*no-cursor/g, ''); }
+    if (pref === 'show') return;
+    if (pref === 'hide' || (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window) set(true);
+    document.addEventListener('touchstart', function () { lastTouch = Date.now(); set(true); }, true);
+    if (pref === 'hide') return;
+    var moved = 0, lx = -1, ly = -1;
+    document.addEventListener('mousemove', function (ev) {
+      if (Date.now() - lastTouch < 1500 || !hidden) return;                // the mouse events a touch creates
+      if (lx >= 0 && (Math.abs(ev.clientX - lx) + Math.abs(ev.clientY - ly)) > 0) moved++;
+      lx = ev.clientX; ly = ev.clientY;
+      if (moved > 3) { moved = 0; set(false); }
+    }, true);
+  })();
   each(['mousedown', 'keydown'], function (t) {
     document.addEventListener(t, function () { S.lastInteract = Date.now(); }, true);
   });

@@ -47,6 +47,10 @@ Tap any text box (adding a grocery item, an event, a recipe, or the admin passwo
 
 It turns on by itself on touchscreens that aren't iPads or phones, and steps aside if you plug in a real keyboard and type. You can change this under **Settings → On-screen keyboard**: Automatic, Always or Never. To change it on just one screen, add `?keyboard=on` or `?keyboard=off` to that screen's address, for example `http://192.168.1.20:8080/?keyboard=on`.
 
+## Mouse pointer
+
+Touch monitors often report themselves as a mouse too, so a pointer can show on the screen. The dashboard hides it on screens with touch, and the kiosk installer hides it for the whole screen, including while the page loads. To keep the pointer, run the installer with `--show-cursor`, or add `?cursor=show` to the dashboard address.
+
 ## Screen off at night
 
 An iPad can only show a black screen at night, but a Pi can power the monitor off completely. With **Turn the screen off** chosen:

@@ -4,6 +4,12 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.15.1 — 2026-12-11
+
+### Fixed
+- The mouse pointer could stay visible on Raspberry Pi touch monitors, because those often report themselves as a mouse too. The dashboard now hides the pointer on any screen with touch, and it comes back if a real mouse is moved. Add `?cursor=hide` or `?cursor=show` to the dashboard address to force either one on a screen, or `?cursor=auto` to go back to automatic.
+- The Raspberry Pi kiosk installer (`extras/raspberry-pi-kiosk/install.sh`) now also hides the pointer for the whole screen, including while the page loads. It does this with `unclutter`, which it installs if needed. Use `--show-cursor` to keep the pointer.
+
 ## 1.15.0 — 2026-12-11
 
 ### Added

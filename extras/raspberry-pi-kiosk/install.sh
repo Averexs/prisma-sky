@@ -6,6 +6,8 @@
 #   sudo ./install.sh                                   install the display helper (uses the
 #                                                       address FullPageOS already opens)
 #   sudo ./install.sh --uninstall                       remove the display helper
+#   sudo ./install.sh --show-cursor                     keep the mouse pointer visible
+#                                                       (it's hidden by default)
 #
 # The display helper turns the monitor off at night when Prisma Sky's sleep mode is set to
 # "Turn the screen off" (Admin → Sleep & screensaver), wakes it with a touch, and stops the
@@ -25,21 +27,23 @@ say() { printf '\033[1;35m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "Run this with sudo."
 
-URL=""; UNINSTALL=0
+URL=""; UNINSTALL=0; SHOWCURSOR=0
+CUNIT=/etc/systemd/system/prisma-sky-nocursor.service
 while [ $# -gt 0 ]; do
   case "$1" in
     --url) URL="$2"; shift ;;
     --url=*) URL="${1#*=}" ;;
     --uninstall) UNINSTALL=1 ;;
-    -h|--help) sed -n '2,16p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --show-cursor) SHOWCURSOR=1 ;;
+    -h|--help) sed -n '2,18p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "Unknown option: $1" ;;
   esac
   shift
 done
 
 if [ "$UNINSTALL" = 1 ]; then
-  systemctl disable --now prisma-sky-display.service 2>/dev/null || true
-  rm -f "$UNIT" "$BIN" "$CONF"; systemctl daemon-reload
+  systemctl disable --now prisma-sky-display.service prisma-sky-nocursor.service 2>/dev/null || true
+  rm -f "$UNIT" "$BIN" "$CONF" "$CUNIT"; systemctl daemon-reload
   say "Display helper removed."
   exit 0
 fi
@@ -110,6 +114,40 @@ UNIT
 systemctl daemon-reload
 systemctl enable prisma-sky-display.service >/dev/null 2>&1
 systemctl restart prisma-sky-display.service
+
+# 4. Hide the mouse pointer (a touch monitor often shows up as a mouse too)
+if [ "$SHOWCURSOR" = 1 ]; then
+  systemctl disable --now prisma-sky-nocursor.service 2>/dev/null || true
+  rm -f "$CUNIT"; systemctl daemon-reload
+  say "The mouse pointer stays visible."
+else
+  if ! command -v unclutter >/dev/null 2>&1; then
+    say "Installing unclutter (hides the mouse pointer)…"
+    (apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unclutter) >/dev/null 2>&1 || say "Couldn't install unclutter; the dashboard still hides the pointer by itself."
+  fi
+  if command -v unclutter >/dev/null 2>&1; then
+    cat > "$CUNIT" <<CUNITEOF
+[Unit]
+Description=Prisma Sky: hide the mouse pointer on the touchscreen
+After=display-manager.service
+
+[Service]
+User=$KUSER
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=$KHOME/.Xauthority
+ExecStart=$(command -v unclutter) -idle 0.1 -root
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+CUNITEOF
+    systemctl daemon-reload
+    systemctl enable prisma-sky-nocursor.service >/dev/null 2>&1
+    systemctl restart prisma-sky-nocursor.service
+    say "The mouse pointer is hidden (run with --show-cursor to bring it back)."
+  fi
+fi
 
 if curl -fsS --max-time 8 "$SERVER/api/display" >/dev/null 2>&1; then
   say "Connected to Prisma Sky at $SERVER."

@@ -16,6 +16,7 @@ Then `sudo reboot`. The script:
 
 - sets the page FullPageOS opens (and keeps the old address in `fullpageos.txt.orig`);
 - installs the **display helper**, which turns the monitor off at night when Prisma Sky's sleep mode is set to **Turn the screen off** (Admin → Sleep & screensaver). A touch wakes it, and it goes back off after a few minutes without a touch. It also stops the screen from blanking during the day.
+- hides the **mouse pointer**: a touch monitor often also shows up as a mouse. It installs `unclutter` if needed. Run with `--show-cursor` to keep the pointer.
 
 To remove the helper: `sudo bash -s -- --uninstall` instead of `--url …`.
 

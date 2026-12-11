@@ -847,4 +847,5 @@ body.phone .ha-dim { height: 13rem; width: 6.5rem; }
 html.osk-open #app, html.osk-open .modal-bg { bottom: var(--osk-h, 0); }
 /* touch-only kiosk screens: no mouse pointer, no dragging pictures */
 @media (hover: none) and (pointer: coarse) { html, body, * { cursor: none !important; } }
+html.no-cursor, html.no-cursor * { cursor: none !important; }
 img { -webkit-user-drag: none; }
