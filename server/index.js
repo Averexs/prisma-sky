@@ -579,15 +579,38 @@ app.post('/api/meals/to-list', editingAllowed('lists'), (req, res) => {
   catch (e) { bad(res, e.message); }
 });
 
-// Notes / message board
-app.post('/api/notes', editingAllowed('notes'), (req, res) => {
+// Notes / message board. A note is text, a drawing (doodle), or both.
+const DOODLE_DIR = path.join(store.PHOTO_DIR, 'doodles');
+function cleanDoodles() {
+  // remove drawings whose note is gone (deleted here or in the admin console)
+  let files = [];
+  try { files = fs.readdirSync(DOODLE_DIR); } catch (e) { return; }
+  const keep = new Set(db().notes.map(n => n.drawing && path.basename(n.drawing)).filter(Boolean));
+  files.forEach(f => { if (!keep.has(f)) { try { fs.unlinkSync(path.join(DOODLE_DIR, f)); } catch (e) {} } });
+}
+setInterval(cleanDoodles, 60 * 60 * 1000).unref();
+setTimeout(cleanDoodles, 30 * 1000).unref();
+app.post('/api/notes', editingAllowed('notes'), async (req, res) => {
   const text = String(req.body.text || '').trim().slice(0, 500);
-  if (!text) return bad(res, 'Text required');
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body.drawing || ''));
+  if (!text && !m) return bad(res, 'Write a message or draw something');
   const n = { id: uid(), text, memberId: req.body.memberId || '', color: req.body.color || '', at: Date.now() };
+  if (m) {
+    let buf = Buffer.from(m[1], 'base64');
+    if (buf.length > 6 * 1024 * 1024 || buf.slice(1, 4).toString() !== 'PNG') return bad(res, 'That drawing couldn’t be saved');
+    try {
+      fs.mkdirSync(DOODLE_DIR, { recursive: true });
+      // re-encode: checks it's a real image and keeps the file small
+      if (sharp) buf = await sharp(buf).resize(1200, 1200, { fit: 'inside', withoutEnlargement: true }).png({ compressionLevel: 9, palette: true, colours: 64 }).toBuffer();
+      const file = n.id + '.png';
+      fs.writeFileSync(path.join(DOODLE_DIR, file), buf);
+      n.drawing = '/photos/doodles/' + file;
+    } catch (e) { return bad(res, 'That drawing couldn’t be saved'); }
+  }
   db().notes.push(n); store.touch(); res.json(n);
 });
 app.delete('/api/notes/:id', editingAllowed('notes'), (req, res) => {
-  db().notes = db().notes.filter(x => x.id !== req.params.id); store.touch(); res.json({ ok: true });
+  db().notes = db().notes.filter(x => x.id !== req.params.id); store.touch(); cleanDoodles(); res.json({ ok: true });
 });
 
 // ---------- admin ----------

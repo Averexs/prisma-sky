@@ -54,7 +54,7 @@ A self-hosted, Skylight-style family wall calendar and dashboard. It's built to 
 | Sleep mode | ✅ Nightly dim clock, black screen or photos; auto dark theme; on a Raspberry Pi the monitor can switch fully off |
 | Weather | ✅ Current + forecast via Open-Meteo (no API key) |
 | — | ➕ **Smart home**: Home Assistant lights, thermostats, locks, garage doors, blinds, scenes, media, sensors and cameras in a Smart Home tab and a Home screen widget. The layout can come from a Lovelace dashboard |
-| — | ➕ Countdowns, message board, text widget, web embed |
+| — | ➕ Countdowns, message board (with drawn notes), text widget, web embed |
 | — | ➕ **Fully customizable home screen**: drag-and-drop widget layout editor, themes, fonts, text size, tab order |
 
 Everything is stored in one JSON file (`data/db.json`) plus a photos folder. There's no database to manage.

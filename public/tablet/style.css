@@ -204,6 +204,22 @@ body.portrait .home.flow .widget { position: relative; float: left; }
 .note { display: inline-block; vertical-align: top; width: 47%; margin: 0 3% 0.6rem 0; padding: 0.7rem; border-radius: 0.8rem; font-weight: 700; font-size: 0.95rem; position: relative; min-height: 4rem; word-wrap: break-word; }
 .note .by { font-size: 0.75rem; opacity: 0.7; margin-top: 0.3rem; }
 .note .x { position: absolute; top: 0.2rem; right: 0.45rem; opacity: 0.4; font-size: 1rem; }
+.note.doodle { padding: 0.45rem 0.45rem 0.55rem; }
+.note .dd-img { width: 100%; padding-bottom: 66.67%; border-radius: 0.55rem; background: #fff center / contain no-repeat; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.06); }
+.note.doodle .by { padding: 0 0.25rem; }
+.note.doodle .x { z-index: 1; top: 0.1rem; right: 0.25rem; opacity: 0.6; background: rgba(255,255,255,0.8); border-radius: 50%; width: 1.4rem; height: 1.4rem; line-height: 1.35rem; text-align: center; color: #333; }
+.dd-tools { margin-bottom: 0.6rem; line-height: 2.8rem; }
+.dd-sw { display: inline-block; vertical-align: middle; width: 2.2rem; height: 2.2rem; border-radius: 50%; margin: 0 0.35rem 0 0; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.6), 0 0 0 1px rgba(0,0,0,0.15); }
+.dd-sw.on { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
+.dd-sep { display: inline-block; width: 0.6rem; }
+.dd-size { display: inline-block; vertical-align: middle; width: 2.4rem; height: 2.4rem; border-radius: 0.6rem; background: var(--surface2); margin-right: 0.3rem; position: relative; }
+.dd-size i { position: absolute; left: 50%; top: 50%; -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); border-radius: 50%; background: var(--text); }
+.dd-size.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.dd-tools .btn { vertical-align: middle; margin-right: 0.3rem; }
+.dd-er.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.dd-pad { position: relative; width: 100%; padding-bottom: 66.67%; border-radius: 0.8rem; overflow: hidden; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.dd-pad canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; touch-action: none; -ms-touch-action: none; cursor: crosshair; }
+.dd-big { display: block; width: 100%; border-radius: 0.8rem; background: #fff; }
 
 /* stars widget */
 .st-row { display: flex; align-items: center; padding: 0.35rem 0; }

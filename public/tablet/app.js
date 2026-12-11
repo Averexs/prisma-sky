@@ -575,11 +575,12 @@
     var notes = S.data.notes.slice().reverse();
     each(notes, function (n) {
       var m = member(n.memberId), col = n.color || (m ? m.color : '#ffd166');
-      h += '<div class="note" style="background:' + rgba(col, 0.22) + '"><span class="x" data-a="note-del" data-x="' + n.id + '">×</span>' + esc(n.text) +
+      h += '<div class="note' + (n.drawing ? ' doodle' : '') + '" style="background:' + rgba(col, 0.22) + '"><span class="x" data-a="note-del" data-x="' + n.id + '">×</span>' +
+        (n.drawing ? '<div class="dd-img" data-a="note-view" data-x="' + n.id + '" style="background-image:url(' + esc(n.drawing) + ')"></div>' : '') + esc(n.text) +
         '<div class="by">' + (m ? (m.photo ? '' : esc(m.avatar || '') + ' ') + esc(m.name) + ' · ' : '') + timeAgo(n.at) + '</div></div>';
     });
-    if (!notes.length) h = '<div class="empty">No messages. Tap + to leave one.</div>';
-    return card(o.title || 'Message Board', h, '<span class="more" data-a="note-new">＋ Add</span>', wid);
+    if (!notes.length) h = '<div class="empty">No messages. Tap + to write one or ✏️ to draw one.</div>';
+    return card(o.title || 'Message Board', h, '<span class="more" data-a="note-draw">✏️ Draw</span><span class="more" data-a="note-new" style="margin-left:0.9rem">＋ Add</span>', wid);
   };
 
   W.stars = function (o) {
@@ -2069,6 +2070,88 @@
     var t = val('f-note'); if (!t) return;
     var mid = picked('n-m')[0] || '';
     closeModal(); act('POST', '/api/notes', { text: t, memberId: mid });
+  };
+  // ---- Drawn notes ------------------------------------------------------------
+  // A finger-painting pad. Strokes are kept so Undo can redraw; the picture is
+  // saved as a PNG. Works with touch (iPad, Pi touchscreen) and a mouse.
+  var DD = null, DD_W = 960, DD_H = 640;
+  var DD_COLORS = ['#1b1d24', '#e03131', '#f76707', '#f2c200', '#2f9e44', '#1c7ed6', '#7048e8', '#e64980', '#8d5524'];
+  var DD_SIZES = [[4, 'Thin'], [9, 'Medium'], [18, 'Thick']];
+  A['note-draw'] = function () {
+    DD = { strokes: [], cur: null, color: DD_COLORS[0], size: 9, erase: false, lastTouch: 0 };
+    var tools = '<div class="dd-tools">' + map(DD_COLORS, function (c, i) {
+      return '<span class="dd-sw' + (i === 0 ? ' on' : '') + '" style="background:' + c + '" data-a="dd-color" data-x="' + c + '"></span>';
+    }).join('') + '<span class="dd-sep"></span>' + map(DD_SIZES, function (z) {
+      return '<span class="dd-size' + (z[0] === 9 ? ' on' : '') + '" data-a="dd-size" data-x="' + z[0] + '" title="' + z[1] + '"><i style="width:' + (z[0] * 0.09 + 0.3) + 'rem;height:' + (z[0] * 0.09 + 0.3) + 'rem"></i></span>';
+    }).join('') + '<span class="dd-sep"></span><span class="btn small dd-er" data-a="dd-erase">🧽 Eraser</span><span class="btn small" data-a="dd-undo">↶ Undo</span><span class="btn small" data-a="dd-clear">Clear</span></div>';
+    var body = tools + '<div class="dd-pad"><canvas id="dd-c" width="' + DD_W + '" height="' + DD_H + '"></canvas></div>' +
+      '<div class="fld" style="margin-top:0.7rem"><label>From</label>' + memberPicks('dd-m', [], false) + '</div>';
+    openModal({ title: 'Draw a note', body: body, wide: true, buttons: [{ label: 'Cancel', a: 'modal-close' }, { label: 'Post', a: 'note-draw-save', cls: 'primary' }], mount: ddWire });
+    S.modal.sticky = true; // a stray touch on the backdrop shouldn't throw the drawing away
+  };
+  function ddCtx() { var c = $('dd-c'); return c ? c.getContext('2d') : null; }
+  function ddLine(ctx, st, a, b) {
+    ctx.strokeStyle = st.erase ? '#ffffff' : st.color; ctx.fillStyle = ctx.strokeStyle;
+    ctx.lineWidth = st.size; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (!b) { ctx.beginPath(); ctx.arc(a[0], a[1], st.size / 2, 0, Math.PI * 2); ctx.fill(); return; }
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  function ddRedraw() {
+    var ctx = ddCtx(); if (!ctx) return;
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, DD_W, DD_H);
+    each(DD.strokes, function (st) {
+      ddLine(ctx, st, st.pts[0]);
+      for (var i = 1; i < st.pts.length; i++) ddLine(ctx, st, st.pts[i - 1], st.pts[i]);
+    });
+  }
+  function ddWire() {
+    var c = $('dd-c'); if (!c) return;
+    ddRedraw();
+    function pt(x, y) { var r = c.getBoundingClientRect(); return [Math.round((x - r.left) / r.width * DD_W), Math.round((y - r.top) / r.height * DD_H)]; }
+    function begin(x, y) {
+      var p = pt(x, y);
+      DD.cur = { color: DD.color, size: DD.erase ? DD.size * 2.5 : DD.size, erase: DD.erase, pts: [p] };
+      DD.strokes.push(DD.cur); ddLine(ddCtx(), DD.cur, p);
+    }
+    function move(x, y) {
+      if (!DD.cur) return;
+      var p = pt(x, y), last = DD.cur.pts[DD.cur.pts.length - 1];
+      if (Math.abs(p[0] - last[0]) + Math.abs(p[1] - last[1]) < 2) return;
+      DD.cur.pts.push(p); ddLine(ddCtx(), DD.cur, last, p);
+    }
+    function end() { DD.cur = null; }
+    c.addEventListener('touchstart', function (e) { DD.lastTouch = Date.now(); if (e.cancelable) e.preventDefault(); if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY); }, opts(false));
+    c.addEventListener('touchmove', function (e) { DD.lastTouch = Date.now(); if (e.cancelable) e.preventDefault(); move(e.touches[0].clientX, e.touches[0].clientY); }, opts(false));
+    c.addEventListener('touchend', function () { DD.lastTouch = Date.now(); end(); }, false);
+    c.addEventListener('touchcancel', end, false);
+    // a mouse — but not the copy of a touch that a Pi touch monitor also sends
+    c.addEventListener('mousedown', function (e) {
+      if (Date.now() - DD.lastTouch < 1000) return;
+      e.preventDefault(); begin(e.clientX, e.clientY);
+      function mv(ev) { move(ev.clientX, ev.clientY); }
+      function up() { document.removeEventListener('mousemove', mv, false); document.removeEventListener('mouseup', up, false); end(); }
+      document.addEventListener('mousemove', mv, false); document.addEventListener('mouseup', up, false);
+    }, false);
+  }
+  function ddMark(sel, el) { each(toArr(document.querySelectorAll(sel)), function (x) { x.className = x.className.replace(/\s*\bon\b/g, ''); }); if (el) el.className += ' on'; }
+  A['dd-color'] = function (c, y, el) { if (!DD) return; DD.color = c; DD.erase = false; ddMark('.dd-sw, .dd-er', el); };
+  A['dd-size'] = function (z, y, el) { if (!DD) return; DD.size = Number(z) || 9; ddMark('.dd-size', el); };
+  A['dd-erase'] = function (x, y, el) { if (!DD) return; DD.erase = true; ddMark('.dd-sw, .dd-er', el); };
+  A['dd-undo'] = function () { if (!DD || !DD.strokes.length) return; DD.strokes.pop(); ddRedraw(); };
+  A['dd-clear'] = function () { if (!DD) return; DD.strokes = []; ddRedraw(); };
+  A['note-draw-save'] = function () {
+    var c = $('dd-c');
+    if (!DD || !c || !filter(DD.strokes, function (st) { return !st.erase; }).length) { toast('Draw something first'); return; }
+    var png; try { png = c.toDataURL('image/png'); } catch (e) { toast('⚠️ Couldn’t save the drawing'); return; }
+    var mid = picked('dd-m')[0] || '';
+    closeModal(); DD = null;
+    act('POST', '/api/notes', { drawing: png, memberId: mid }, 'Posted');
+  };
+  A['note-view'] = function (id) {
+    var n = byId(S.data.notes, id); if (!n || !n.drawing) return;
+    var m = member(n.memberId);
+    openModal({ title: m ? 'From ' + m.name : 'Drawing', wide: true, body: '<img class="dd-big" src="' + esc(n.drawing) + '" alt="">' + (n.text ? '<p>' + esc(n.text) + '</p>' : '') +
+      '<div class="muted small" style="margin-top:0.4rem">' + timeAgo(n.at) + '</div>', buttons: [{ label: 'Close', a: 'modal-close' }] });
   };
   A['note-del'] = function (id) {
     requirePin(function () { act('DELETE', '/api/notes/' + id); });

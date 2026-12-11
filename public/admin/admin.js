@@ -370,7 +370,7 @@ const COLS = {
   notes: {
     title: 'Message Board', icon: '💬', single: 'message',
     fields: [{ k: 'text', l: 'Message', t: 'textarea' }, { k: 'memberId', l: 'From', t: 'select', o: () => memberOpts('—') }],
-    cols: [['Message', n => esc(n.text)], ['From', n => { const m = memberById(n.memberId); return m ? avatar(m) : ''; }], ['Posted', n => n.at ? esc(fmtDT(n.at)) : '']],
+    cols: [['Message', n => (n.drawing ? `<img src="${esc(n.drawing)}" alt="Drawing" style="height:54px;border-radius:6px;background:#fff;box-shadow:0 0 0 1px #ddd;vertical-align:middle;margin-right:8px">` : '') + esc(n.text)], ['From', n => { const m = memberById(n.memberId); return m ? avatar(m) : ''; }], ['Posted', n => n.at ? esc(fmtDT(n.at)) : '']],
     newDefaults: () => ({ at: Date.now() })
   }
 };

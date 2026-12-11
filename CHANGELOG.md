@@ -4,6 +4,16 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.16.0 — 2026-12-11
+
+### Added
+- **Drawn notes.** Tap **✏️ Draw** on the Message board widget to doodle a note with your finger.
+  - The drawing pad has nine colors, three pen sizes, an eraser, Undo and Clear.
+  - Pick who it's from and tap **Post**, and the drawing appears on the board. Tap it to see it full size.
+  - It works with touch on iPads and Raspberry Pi touchscreens, and with a mouse.
+  - Drawings are saved as small images with your photos. They're removed when the note is deleted.
+  - The admin console's message list shows a preview of each drawing.
+
 ## 1.15.4 — 2026-12-11
 
 ### Fixed
