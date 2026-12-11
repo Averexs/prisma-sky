@@ -4,6 +4,19 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.14.0 — 2026-12-11
+
+### Added
+- **Smart Home follows your Home Assistant layout.** For dashboards that use Home Assistant's sections view (the default), the Smart Home tab now copies the layout:
+  - Sections sit side by side, as many as fit the screen, up to the view's maximum number of columns. Sections set to span several columns keep that width.
+  - Each card keeps the width and height set on its **Layout** tab in Home Assistant. For example, a camera set to half width and 2 rows tall is the same size and shape in Prisma Sky.
+  - Stacks and grid cards share their space the way they do in Home Assistant, and narrow cards show their icon above the name.
+  - On a phone, sections stack in one column.
+- Camera cards from the Advanced Camera Card (formerly the Frigate card) now appear as cameras.
+
+### Changed
+- Dashboards that don't use sections keep the previous layout.
+
 ## 1.13.1 — 2026-12-11
 
 ### Changed

@@ -220,40 +220,70 @@ function translateLovelace(conf) {
     if (extra) Object.assign(out, extra);
     return out;
   };
-  function walk(card, group, groups, depth) {
+  // Sections views: Home Assistant sizes every card on a 12-column grid inside
+  // its section (the card's Layout tab). Mirror that as a fraction of the section.
+  const FULL_BY_DEFAULT = { tile: 0.5, button: 0.25, entity: 0.5, sensor: 0.5, gauge: 0.5, statistic: 0.5, light: 0.5 };
+  function cardFrac(card, type) {
+    const go = card.grid_options || {}, lo = card.layout_options || {};
+    if (go.columns === 'full' || lo.grid_columns === 'full') return 1;
+    if (typeof go.columns === 'number' && go.columns > 0) return Math.min(12, go.columns) / 12;
+    if (typeof lo.grid_columns === 'number' && lo.grid_columns > 0) return Math.min(4, lo.grid_columns) / 4;
+    return FULL_BY_DEFAULT[type] || 1;
+  }
+  function cardRows(card) {
+    const go = card.grid_options || {}, lo = card.layout_options || {};
+    const r = typeof go.rows === 'number' ? go.rows : typeof lo.grid_rows === 'number' ? lo.grid_rows : 0;
+    return r > 0 ? Math.min(12, r) : 0;
+  }
+  let curSec = null;
+  function walk(card, group, groups, depth, fr) {
     if (!card || typeof card !== 'object' || depth > 8) return group;
     const type = String(card.type || '');
-    const push = it => { if (it) group.items.push(it); };
-    const newGroup = title => { const g = { title: title || '', items: [] }; groups.push(g); return g; };
+    // fr = how much of the section's width this card gets (sections views only)
+    let f = null, rows = 0;
+    if (fr != null) { f = fr * cardFrac(card, type); rows = cardRows(card); }
+    const sized = (it, w, isCam) => {
+      if (!it || f == null) return it;
+      it.w = Math.round(Math.max(0.05, Math.min(1, w == null ? f : w)) * 1000) / 1000;
+      if (isCam && rows) it.rows = rows;
+      delete it.wide;
+      return it;
+    };
+    const push = (it, w) => { if (it) group.items.push(sized(it, w, domainOf(it.e || '') === 'camera')); };
+    const newGroup = title => { const g = { title: title || '', items: [] }; if (curSec != null) g.sec = curSec; groups.push(g); return g; };
     switch (type) {
       case 'heading':
         return newGroup(card.heading || '');
       case 'entities': case 'glance': {
         const g = card.title ? newGroup(card.title) : group;
-        (card.entities || []).forEach(e => {
-          if (e && typeof e === 'object' && !e.entity) return; // dividers, section labels
-          const it = item(e); if (it) g.items.push(it);
-        });
+        const rowsOf = (card.entities || []).filter(e => !(e && typeof e === 'object' && !e.entity)); // skip dividers, section labels
+        // a list card: two rows side by side when it's wide, one per row when it's narrow
+        const per = f == null ? null : type === 'glance' ? f / Math.max(1, Math.min(rowsOf.length, f >= 0.5 ? 3 : 2)) : (f >= 0.5 ? f / 2 : f);
+        rowsOf.forEach(e => { const it = sized(item(e), per); if (it) g.items.push(it); });
         return card.title ? newGroup('') : group;
       }
-      case 'entity-filter': (card.entities || []).forEach(e => push(item(e))); return group;
+      case 'entity-filter': (card.entities || []).forEach(e => push(item(e), f == null ? null : (f >= 0.5 ? f / 2 : f))); return group;
       case 'grid': case 'horizontal-stack': case 'vertical-stack': {
         let g = card.title ? newGroup(card.title) : group;
-        (card.cards || []).forEach(c => { g = walk(c, g, groups, depth + 1); });
+        const kids = card.cards || [];
+        // children share the stack's width: side by side, in a grid of N columns, or stacked
+        let kf = null;
+        if (f != null) kf = type === 'horizontal-stack' ? f / Math.max(1, kids.length) : type === 'grid' ? f / Math.max(1, Math.min(kids.length || 1, Number(card.columns) || 3)) : f;
+        kids.forEach(c => { g = walk(c, g, groups, depth + 1, kf == null ? null : kf / cardFrac(c, String(c && c.type || ''))); });
         return card.title ? newGroup('') : g;
       }
-      case 'conditional': return walk(card.card, group, groups, depth + 1);
+      case 'conditional': return walk(card.card, group, groups, depth + 1, f == null ? null : f / cardFrac(card.card || {}, String((card.card || {}).type || '')));
       case 'picture-glance': {
         const g = card.title ? newGroup(card.title) : group;
-        if (isEntityId(card.camera_image)) g.items.push({ e: card.camera_image, wide: true });
-        (card.entities || []).forEach(e => { const it = item(e); if (it) g.items.push(it); });
+        if (isEntityId(card.camera_image)) g.items.push(sized({ e: card.camera_image, wide: true }, null, true));
+        (card.entities || []).forEach(e => { const it = sized(item(e), f == null ? null : (f >= 0.5 ? f / 2 : f)); if (it) g.items.push(it); });
         return card.title ? newGroup('') : group;
       }
       case 'picture-entity':
         push(item(card, domainOf(card.entity) === 'camera' ? { wide: true } : null)); return group;
       case 'markdown': {
         const txt = String(card.content || '').trim();
-        if (txt && !/\{[{%]/.test(txt)) group.items.push({ text: txt.replace(/[#*_`>]/g, '').slice(0, 400), title: card.title || '', wide: true });
+        if (txt && !/\{[{%]/.test(txt)) group.items.push(sized({ text: txt.replace(/[#*_`>]/g, '').slice(0, 400), title: card.title || '', wide: true }));
         else if (txt) warnings.add('Markdown cards with templates are skipped.');
         return group;
       }
@@ -261,7 +291,7 @@ function translateLovelace(conf) {
       case 'tile': case 'button': case 'light': case 'thermostat': case 'humidifier': case 'sensor': case 'gauge': case 'entity':
       case 'alarm-panel': case 'weather-forecast': case 'plant-status': case 'statistic': case 'history-graph': case 'area':
         if (card.entity) push(item(card));
-        else if (Array.isArray(card.entities)) card.entities.forEach(e => push(item(e)));
+        else if (Array.isArray(card.entities)) card.entities.forEach(e => push(item(e), f == null ? null : (f >= 0.5 ? f / 2 : f)));
         else if (type === 'area') warnings.add('Area cards are skipped — add the area’s devices as tiles instead.');
         return group;
       default: {
@@ -271,11 +301,14 @@ function translateLovelace(conf) {
           if (!o || typeof o !== 'object' || d > 5) return;
           if (Array.isArray(o)) return o.forEach(x => dig(x, d + 1));
           if (isEntityId(o.entity)) found.push(item(o));
+          else if (isEntityId(o.camera_entity)) found.push(item({ entity: o.camera_entity, name: o.title || o.name })); // Advanced Camera Card (Frigate)
           if (Array.isArray(o.entities)) o.entities.forEach(e => { if (typeof e === 'string' && isEntityId(e)) found.push(item(e)); else dig(e, d + 1); });
+          if (Array.isArray(o.cameras)) o.cameras.forEach(x => dig(x, d + 1));
           if (o.card) dig(o.card, d + 1);
-          if (Array.isArray(o.cards)) o.cards.forEach(c => { group = walk(c, group, groups, depth + 1); });
+          if (Array.isArray(o.cards)) o.cards.forEach(c => { group = walk(c, group, groups, depth + 1, f == null ? null : f / cardFrac(c, String(c && c.type || ''))); });
         })(card, 0);
-        found.filter(Boolean).forEach(push);
+        const seen = new Set();
+        found.filter(it => it && !seen.has(it.e) && seen.add(it.e)).forEach(it => push(it));
         if (type) warnings.add((type.indexOf('custom:') === 0 ? 'Custom card “' + type.slice(7) + '”' : '“' + type + '” cards') + ' shown as simple tiles.');
         return group;
       }
@@ -286,12 +319,14 @@ function translateLovelace(conf) {
     if (v.subview) return;
     const groups = [];
     let g = { title: '', items: [] }; groups.push(g);
-    if (Array.isArray(v.sections)) {
-      v.sections.forEach(sec => {
-        g = { title: sec.title || '', items: [] }; groups.push(g);
-        (sec.cards || []).forEach(c => { g = walk(c, g, groups, 0); });
-      });
-    }
+    const secs = Array.isArray(v.sections) ? v.sections.filter(x => x && typeof x === 'object') : [];
+    const spans = [];
+    secs.forEach((sec, si) => {
+      curSec = si; spans[si] = Math.max(1, Math.min(4, Number(sec.column_span) || 1));
+      g = { title: sec.title || '', items: [], sec: si }; groups.push(g);
+      (sec.cards || []).forEach(c => { g = walk(c, g, groups, 0, 1); });
+    });
+    curSec = null;
     (v.cards || []).forEach(c => { g = walk(c, g, groups, 0); });
     if (Array.isArray(v.badges)) {
       const bg = v.badges.map(b => item(typeof b === 'string' ? b : b)).filter(Boolean);
@@ -299,7 +334,10 @@ function translateLovelace(conf) {
     }
     if (v.strategy) warnings.add('View “' + (v.title || vi + 1) + '” is generated automatically and was skipped.');
     const clean = groups.filter(x => x.items.length);
-    if (clean.length) views.push({ title: v.title || ('View ' + (vi + 1)), groups: clean });
+    if (!clean.length) return;
+    const out = { title: v.title || ('View ' + (vi + 1)), groups: clean };
+    if (secs.length) { out.layout = 'sections'; out.cols = Math.max(1, Math.min(10, Number(v.max_columns) || 4)); out.spans = spans; }
+    views.push(out);
   });
   if (!views.length && !warnings.size) warnings.add('No devices were found on that dashboard.');
   return { views, warnings: [...warnings] };
@@ -343,7 +381,7 @@ function layout() {
 }
 function visibleLayout() {
   const hidden = new Set(cfg().hidden || []);
-  return layout().views.map(v => ({ title: v.title, groups: v.groups.map(g => Object.assign({}, g, { items: g.items.filter(i => !i.e || !hidden.has(i.e)) })).filter(g => g.items.length) })).filter(v => v.groups.length);
+  return layout().views.map(v => Object.assign({}, v, { groups: v.groups.map(g => Object.assign({}, g, { items: g.items.filter(i => !i.e || !hidden.has(i.e)) })).filter(g => g.items.length) })).filter(v => v.groups.length);
 }
 function allowedSet() {
   const s = new Set();

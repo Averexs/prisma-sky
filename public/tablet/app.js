@@ -2534,9 +2534,11 @@
     if (item.text) return '<div class="ha-tile ha-text wide">' + (item.title ? '<b>' + esc(item.title) + '</b><br>' : '') + esc(item.text) + '</div>';
     var id = item.e, st = haSt(id), d = haDom(id), on = haOn(id, st), warn = haWarn(id, st);
     var cls = 'ha-tile' + (on ? ' on' : '') + (warn ? ' warn' : '') + (!st || st.s === 'unavailable' ? ' unav' : '') + (item.wide && !compact ? ' wide' : '') + (d === 'camera' ? ' cam' : '');
-    var attrs = ' data-he="' + esc(id) + '"' + (item.name ? ' data-hn="' + esc(item.name) + '"' : '') + (item.wide ? ' data-hw="1"' : '') + (compact ? ' data-hc="1"' : '') + ' data-sig="' + esc(haSig(item, st)) + '"';
+    var attrs = ' data-he="' + esc(id) + '"' + (item.name ? ' data-hn="' + esc(item.name) + '"' : '') + (item.wide ? ' data-hw="1"' : '') + (item.rows ? ' data-hr="' + item.rows + '" data-hf="' + (item.w || 1) + '"' : '') + (compact ? ' data-hc="1"' : '') + ' data-sig="' + esc(haSig(item, st)) + '"';
     if (d === 'camera') {
-      return '<div class="' + cls + '" data-a="ha-tap" data-x="' + esc(id) + '"' + attrs + '><div class="ha-cam" data-cam="' + esc(id) + '"></div>' +
+      // a height set in Home Assistant (rows) — one row matches one tile, like HA's grid
+      var camH = item.rows && !compact ? ' style="padding-bottom:' + haCamPct(item.rows, item.w || 1) + '%"' : '';
+      return '<div class="' + cls + '" data-a="ha-tap" data-x="' + esc(id) + '"' + attrs + '><div class="ha-cam" data-cam="' + esc(id) + '"' + camH + '></div>' +
         '<div class="ha-camname">' + esc(haName(item, st)) + '</div></div>';
     }
     var col = haTileColor(id, st);
@@ -2544,6 +2546,12 @@
       '<span class="ha-ic' + (HA_TOGGLE[d] ? ' tap' : '') + '"' + (HA_TOGGLE[d] ? ' data-a="ha-sheet" data-x="' + esc(id) + '"' : '') + (col ? ' style="background:' + col + '"' : '') + '>' + haIcon(id, st) + '</span>' +
       '<span class="ha-tx"><span class="ha-n">' + esc(haName(item, st)) + '</span><span class="ha-s">' + esc(haStateText(id, st)) + '</span></span>';
     return h + '</div>';
+  }
+  // Keep Home Assistant's proportions for a camera sized on its grid: rows are 56px
+  // with 8px gaps, and a 12-column section is about 400px wide.
+  function haCamPct(rows, w) {
+    var cols = Math.max(1, Math.round(w * 12)), colW = (400 - 11 * 8) / 12;
+    return ((rows * 56 + (rows - 1) * 8) / (cols * colW + (cols - 1) * 8) * 100).toFixed(2);
   }
   function haBadge(item) {
     var st = haSt(item.e);
@@ -2568,6 +2576,7 @@
     if (HAS.status === 'error' || (HAS.seq && HAS.status && HAS.status !== 'connected')) h += '<div class="ha-banner">⚠️ ' + esc(HAS.error || 'Can’t reach Home Assistant right now.') + '</div>';
     var v = views[HAS.view];
     if (!v) h += '<div class="empty" style="padding:2rem">No devices to show yet. Choose a dashboard or devices in the admin console under <b>Smart Home</b>.</div>';
+    else if (v.layout === 'sections') h += haSections(v);
     else each(v.groups, function (g) {
       if (g.badges) { h += '<div class="ha-badges">' + map(g.items, haBadge).join('') + '</div>'; return; }
       if (g.title) h += '<div class="ha-gt">' + esc(g.title) + '</div>';
@@ -2575,6 +2584,35 @@
     });
     return h + '</div></div></div>';
   };
+  // A Home Assistant "sections" view, laid out like Home Assistant: sections side
+  // by side (as many as fit, up to the view's maximum), and every card at the
+  // width it has on its section's 12-column grid.
+  function haSections(v) {
+    var h = '', secs = [], bySec = {};
+    each(v.groups, function (g) {
+      if (g.badges) { h += '<div class="ha-badges">' + map(g.items, haBadge).join('') + '</div>'; return; }
+      var k = g.sec == null ? 'x' : g.sec;
+      if (!bySec[k]) { bySec[k] = { span: (v.spans && v.spans[g.sec]) || 1, groups: [] }; secs.push(bySec[k]); }
+      bySec[k].groups.push(g);
+    });
+    var main = $('main'), rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
+    var widthRem = ((main && main.offsetWidth) || window.innerWidth) / rem;
+    var total = 0; each(secs, function (x) { total += x.span; });
+    var n = Math.max(1, Math.min(v.cols || 4, total, Math.floor(widthRem / (S.phone ? 30 : 17.5))));
+    h += '<div class="ha-secs">';
+    each(secs, function (x) {
+      h += '<div class="ha-sec" style="width:' + (Math.min(n, x.span) / n * 100).toFixed(3) + '%">';
+      each(x.groups, function (g) {
+        if (g.title) h += '<div class="ha-gt">' + esc(g.title) + '</div>';
+        h += '<div class="ha-grid sg">' + map(g.items, function (it) {
+          var w = it.w || (it.wide ? 1 : 0.5);
+          return '<div class="ha-cell' + (w < 0.3 ? ' narrow' : '') + '" style="width:' + (w * 100).toFixed(2) + '%">' + haTile(it) + '</div>';
+        }).join('') + '</div>';
+      });
+      h += '</div>';
+    });
+    return h + '</div>';
+  }
   W.smarthome = function (o, wid) {
     var info = haInfo();
     var right = '<span class="more" data-a="nav" data-x="smarthome">All ›</span>';
@@ -2587,7 +2625,7 @@
   function haPatch() {
     if (S.touching) { setTimeout(haPatch, 300); return; }
     each(toArr(document.querySelectorAll('[data-he]')), function (el) {
-      var item = { e: el.getAttribute('data-he'), name: el.getAttribute('data-hn') || '', wide: !!el.getAttribute('data-hw') };
+      var item = { e: el.getAttribute('data-he'), name: el.getAttribute('data-hn') || '', wide: !!el.getAttribute('data-hw'), rows: parseInt(el.getAttribute('data-hr'), 10) || 0, w: parseFloat(el.getAttribute('data-hf')) || 0 };
       if (el.getAttribute('data-sig') === haSig(item, haSt(item.e))) return;
       var tmp = document.createElement('div'); tmp.innerHTML = haTile(item, !!el.getAttribute('data-hc'));
       var nu = tmp.firstChild, cam = el.querySelector('.ha-cam');

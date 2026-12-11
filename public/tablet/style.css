@@ -809,6 +809,17 @@ body.phone .ha-n { font-size: 0.9rem; } body.phone .ha-s { font-size: 0.78rem; }
 .ha-grid.compact .ha-n { white-space: nowrap; text-overflow: ellipsis; }
 body.phone .ha-tile.cam { padding: 0; min-height: 0; }
 
+/* Home Assistant sections views: sections side by side, cards sized like in HA */
+.ha-secs { font-size: 0; margin: 0 -0.5rem; }
+.ha-sec { display: inline-block; vertical-align: top; box-sizing: border-box; padding: 0 0.5rem; font-size: 1rem; }
+.ha-grid.sg { margin: 0 -0.3rem; }
+.ha-cell { display: inline-block; vertical-align: top; box-sizing: border-box; padding: 0 0.3rem 0.6rem; font-size: 1rem; }
+.ha-cell .ha-tile, body.portrait .ha-cell .ha-tile, body.phone .ha-cell .ha-tile, .ha-cell .ha-tile.wide, body.portrait .ha-cell .ha-tile.wide, body.phone .ha-cell .ha-tile.wide { width: 100%; margin: 0; display: block; }
+.ha-cell.narrow .ha-tile { text-align: center; padding: 0.6rem 0.3rem 0.55rem; }
+.ha-cell.narrow .ha-ic { float: none; display: block; margin: 0 auto 0.35rem; }
+.ha-cell.narrow .ha-n { font-size: 0.85rem; } .ha-cell.narrow .ha-s { font-size: 0.74rem; }
+.ha-cell .ha-tile.cam { padding: 0; }
+
 /* member photos */
 .av.photo { background-size: cover; background-position: center; background-color: var(--surface2); color: transparent; }
 
