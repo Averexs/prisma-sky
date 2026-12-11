@@ -227,7 +227,10 @@
   }
 
   function wire(el) {
-    var down = null, repeatT = null, repeatI = null;
+    var down = null, repeatT = null, repeatI = null, lastTouch = 0;
+    // A touch monitor on a Raspberry Pi also acts as a mouse, so one tap arrives
+    // as a touch AND as a mouse click. Ignore the mouse right after a touch.
+    function fromMouse() { return Date.now() - lastTouch < 1000; }
     function keyAt(t) { while (t && t !== el) { if (t.getAttribute && t.getAttribute('data-k')) return t; t = t.parentNode; } return null; }
     function start(t) {
       var k = keyAt(t); if (!k) return;
@@ -246,7 +249,7 @@
       if (!cancel && hit === k && k.getAttribute('data-k') !== '{bksp}') press(k.getAttribute('data-k'));
     }
     // preventDefault keeps the focus in the text box
-    el.addEventListener('touchstart', function (e) { e.preventDefault(); start(e.target); }, false);
+    el.addEventListener('touchstart', function (e) { lastTouch = Date.now(); e.preventDefault(); start(e.target); }, false);
     el.addEventListener('touchmove', function (e) {
       e.preventDefault();
       var p = e.touches[0], t = document.elementFromPoint(p.clientX, p.clientY);
@@ -254,14 +257,15 @@
       if (down && k !== down) { down.className = down.className.replace(/\s*down\b/g, ''); clearTimeout(repeatT); clearInterval(repeatI); down = null; if (k) start(k); }
     }, false);
     el.addEventListener('touchend', function (e) {
+      lastTouch = Date.now();
       e.preventDefault();
       var p = e.changedTouches[0];
       end(document.elementFromPoint(p.clientX, p.clientY));
     }, false);
-    el.addEventListener('touchcancel', function () { end(null, true); }, false);
-    el.addEventListener('mousedown', function (e) { e.preventDefault(); start(e.target); }, false);
-    el.addEventListener('mouseup', function (e) { end(e.target); }, false);
-    el.addEventListener('mouseleave', function () { if (down) end(null, true); }, false);
+    el.addEventListener('touchcancel', function () { lastTouch = Date.now(); end(null, true); }, false);
+    el.addEventListener('mousedown', function (e) { e.preventDefault(); if (fromMouse()) return; start(e.target); }, false);
+    el.addEventListener('mouseup', function (e) { if (fromMouse()) return; end(e.target); }, false);
+    el.addEventListener('mouseleave', function () { if (down && !fromMouse()) end(null, true); }, false);
   }
 
   document.addEventListener('focusin', function (e) {

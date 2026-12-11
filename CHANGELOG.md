@@ -4,6 +4,11 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.15.3 — 2026-12-11
+
+### Fixed
+- The on-screen keyboard typed every letter twice on some Raspberry Pi touch monitors. These monitors also act as a mouse, so each tap arrived as a touch and as a mouse click. The keyboard now ignores the mouse click that comes right after a touch. A real mouse still works.
+
 ## 1.15.2 — 2026-12-11
 
 ### Fixed
