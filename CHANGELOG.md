@@ -4,6 +4,11 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.15.4 — 2026-12-11
+
+### Fixed
+- The on-screen keyboard's **Hide** tab stayed visible at the bottom of the screen after the keyboard closed, until the page was reloaded. The keyboard now slides fully off screen, tab included.
+
 ## 1.15.3 — 2026-12-11
 
 ### Fixed

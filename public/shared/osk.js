@@ -63,8 +63,9 @@
     s.textContent =
       '#osk{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;background:#d5d8de;padding:8px 8px 10px;box-shadow:0 -6px 24px rgba(0,0,0,.18);' +
       'font:500 18px/1 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent;' +
-      'transform:translateY(105%);transition:transform .16s ease}' +
-      '#osk.on{transform:none}#osk.dark{background:#2b2d35}' +
+      // closed: slide fully off screen (the Hide tab sits above the keyboard), then hide it once the slide is done
+      'transform:translateY(calc(100% + var(--okh,54px) + 24px));visibility:hidden;transition:transform .16s ease,visibility 0s linear .16s}' +
+      '#osk.on{transform:none;visibility:visible;transition:transform .16s ease,visibility 0s}#osk.dark{background:#2b2d35}' +
       '#osk .ok-in{max-width:1100px;margin:0 auto;position:relative}' +
       '#osk .ok-row{display:flex;justify-content:center;margin-top:7px}#osk .ok-row:first-child{margin-top:0}' +
       '#osk .ok-k{flex:1 1 0;max-width:110px;margin:0 3px;height:var(--okh,54px);border-radius:8px;background:#fff;color:#111;display:flex;align-items:center;justify-content:center;' +
