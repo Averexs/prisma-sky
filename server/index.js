@@ -194,6 +194,7 @@ app.post('/api/ha/act', async (req, res) => {
   try { res.json(await ha.act(String(b.e || ''), String(b.action || ''), b.value, b.pin)); }
   catch (e) { res.status(e.code || 400).json({ error: e.message, pin: !!e.pin }); }
 });
+app.get('/api/ha/camera/:id/live', (req, res) => { ha.cameraStream(req.params.id, req, res); });
 app.get('/api/ha/camera/:id', async (req, res) => {
   try {
     const w = Math.max(160, Math.min(1600, parseInt(req.query.w, 10) || 800));

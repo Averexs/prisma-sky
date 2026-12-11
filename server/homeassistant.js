@@ -463,6 +463,38 @@ async function cameraImage(id, width) {
   return out;
 }
 
+// Live view: pipe Home Assistant's MJPEG stream (works for every camera, and
+// plays in an <img> even on iOS 9). Capped so a few open sheets can't swamp HA.
+let liveCount = 0;
+const LIVE_MAX = 4, LIVE_MAX_MS = 10 * 60 * 1000;
+async function cameraStream(id, req, res) {
+  if (!isEntityId(id) || domainOf(id) !== 'camera' || !allowedSet().has(id)) return res.status(403).end();
+  if (liveCount >= LIVE_MAX) return res.status(503).end();
+  const c = cfg();
+  if (!c.url || !c.token) return res.status(502).end();
+  const ctl = new AbortController();
+  let done = false;
+  liveCount++;
+  const finish = () => { if (done) return; done = true; liveCount--; clearTimeout(cap); ctl.abort(); try { res.end(); } catch (e) {} };
+  const cap = setTimeout(finish, LIVE_MAX_MS); // the tablet reopens it if it's still showing
+  req.on('close', finish);
+  try {
+    const r = await fetch(c.url.replace(/\/+$/, '') + '/api/camera_proxy_stream/' + id, { headers: { Authorization: 'Bearer ' + c.token }, signal: ctl.signal });
+    if (!r.ok || !r.body) { if (!res.headersSent) res.status(502); return finish(); }
+    res.writeHead(200, { 'Content-Type': r.headers.get('content-type') || 'multipart/x-mixed-replace', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', Connection: 'close' });
+    if (res.socket) res.socket.setNoDelay(true);
+    const reader = r.body.getReader();
+    while (!done) {
+      const { value, done: end } = await reader.read();
+      if (end) break;
+      if (!res.write(Buffer.from(value))) await new Promise(ok => { res.once('drain', ok); res.once('close', ok); });
+    }
+  } catch (e) {
+    if (!res.headersSent && !done) res.status(502);
+  }
+  finish();
+}
+
 // ------------------------------------------------------------------ admin helpers
 function adminConfig() {
   const c = Object.assign({}, cfg());
@@ -518,6 +550,6 @@ function onChange(f) { changeListeners.push(f); }
 function start() { cfg(); if (configured()) connect(); }
 
 module.exports = {
-  start, connect, probe, publicInfo, snapshot, act, cameraImage, adminConfig, saveConfig, entityList, dashboards, previewDashboard,
+  start, connect, probe, publicInfo, snapshot, act, cameraImage, cameraStream, adminConfig, saveConfig, entityList, dashboards, previewDashboard,
   getStatus, layout, refreshLayout, translateLovelace, normalizeUrl, needsPin, onChange, seq: () => seq, units: () => haConfig && haConfig.unit_system
 };

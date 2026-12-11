@@ -762,6 +762,9 @@ body.portrait .ha-tile.wide { width: 65.2%; }
 .ha-cam.err { background-image: none !important; }
 .ha-cam.err:after { content: 'Camera unavailable'; position: absolute; top: 40%; left: 0; right: 0; text-align: center; color: #aaa; font-weight: 700; font-size: 0.9rem; }
 .ha-cam.big { border-radius: 0.8rem; position: relative; }
+.ha-livebox { position: relative; }
+.ha-live { display: block; width: 100%; height: auto; border-radius: 0.8rem; background: #111; }
+.ha-livetag { position: absolute; top: 0.6rem; right: 0.6rem; padding: 0.15rem 0.5rem; border-radius: 0.4rem; background: rgba(0,0,0,0.55); color: #ff5a5a; font-weight: 800; font-size: 0.75rem; letter-spacing: 0.05em; }
 .ha-camname { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.2rem 0.8rem 0.5rem; color: #fff; font-weight: 800; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.6)); }
 .ha-text { font-weight: 600; color: var(--muted); line-height: 1.4; min-height: 0; }
 .ha-badges { padding: 0.2rem 0 0.3rem 0.1rem; }

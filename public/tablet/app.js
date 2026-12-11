@@ -1224,6 +1224,7 @@
   function btnHtml(b) { return '<span class="btn ' + (b.cls || '') + '" data-a="' + b.a + '"' + (b.x ? ' data-x="' + esc(b.x) + '"' : '') + '>' + esc(b.label) + '</span>'; }
   function closeModal() {
     closeEmoji();
+    if (S.modal && S.modal.onClose) { try { S.modal.onClose(); } catch (e) {} }
     S.modal = null; $('modal-root').innerHTML = '';
     if (S.pendingRender) requestRender();
   }
@@ -2333,6 +2334,7 @@
   function showSaver(mode) {
     if (S.saverMode === mode) return;
     S.saverMode = mode;
+    if (mode && S.modal && S.modal.haE && S.modal.onClose) S.modal.onClose(); // don't keep a camera stream running behind the screensaver
     var sv = $('saver'), cls = '', inner = '';
     var hasPhotos = S.data.photos.length > 0;
     if (mode === 'photos' && hasPhotos) {
@@ -2599,7 +2601,7 @@
     if (S.modal && S.modal.haE && !S.modal.haBusy) haSheetRefresh();
   }
   function haCams(force) {
-    if (document.hidden || S.saver) return;
+    if (document.hidden || S.saverMode) return;
     var now = Date.now();
     if (!force && now - HAS.camAt < 9000) return;
     HAS.camAt = now;
@@ -2836,7 +2838,8 @@
       each(a.options || [], function (o) { h += haBtn(id, 'option:' + o, esc(o), o === s ? 'primary' : ''); });
       h += '</div>';
     } else if (d === 'camera') {
-      h = '<div class="ha-cam big" data-cam="' + esc(id) + '"></div>';
+      h = '<div class="ha-livebox"><div class="ha-cam big" data-cam="' + esc(id) + '"></div>' +
+        '<img class="ha-live" alt="" style="display:none"><span class="ha-livetag" style="display:none">● LIVE</span></div>';
     } else if (HA_RUN[d]) {
       h += '<div class="ha-row">' + haBtn(id, 'run', d === 'scene' ? 'Activate' : d === 'script' ? 'Run' : 'Press', 'primary') + '</div>';
     } else if (HA_TOGGLE[d]) {
@@ -2850,8 +2853,33 @@
     openModal({ title: title, body: '<div id="ha-sheet">' + haSheetBody(id) + '</div>', wide: haDom(id) === 'camera' });
     S.modal.haE = id; S.modal.haSig = haSig({}, st);
     wireDimmer();
-    if (haDom(id) === 'camera') haCams(true);
+    if (haDom(id) === 'camera') { haCams(true); haLive(id); S.modal.onClose = haLiveStop; }
     haPoll();
+  }
+  // Live view in the camera sheet: Home Assistant's MJPEG stream in an <img>.
+  // If it can't play, fall back to a snapshot every 2 seconds.
+  var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+  function haLive(id) {
+    haLiveStop();
+    var box = document.querySelector('#ha-sheet .ha-livebox'); if (!box) return;
+    var img = box.querySelector('.ha-live'), snap = box.querySelector('.ha-cam'), tag = box.querySelector('.ha-livetag');
+    var shown = false;
+    img.onload = function () {
+      if (shown || img.src === BLANK) return; shown = true;
+      img.style.display = 'block'; tag.style.display = ''; snap.style.display = 'none'; snap.removeAttribute('data-cam');
+    };
+    img.onerror = function () {
+      if (img.src === BLANK) return;
+      img.style.display = 'none'; tag.style.display = 'none'; snap.style.display = ''; snap.setAttribute('data-cam', id);
+      HAS.liveTimer = setInterval(function () { if (!document.hidden) haCams(true); }, 2000);
+    };
+    img.src = '/api/ha/camera/' + encodeURIComponent(id) + '/live?t=' + Date.now();
+    // the server ends a stream after 10 minutes; reconnect while the sheet is still open
+    HAS.liveRenew = setTimeout(function () { if (S.modal && S.modal.haE === id && !S.saverMode && !document.hidden) haLive(id); else haLiveStop(); }, 9 * 60 * 1000);
+  }
+  function haLiveStop() {
+    clearInterval(HAS.liveTimer); clearTimeout(HAS.liveRenew);
+    each(toArr(document.querySelectorAll('img.ha-live')), function (img) { img.onload = img.onerror = null; img.src = BLANK; });
   }
   function haSheetRefresh() {
     var id = S.modal.haE, st = haSt(id), box = $('ha-sheet');

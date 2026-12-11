@@ -4,6 +4,11 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.13.0 — 2026-12-11
+
+### Added
+- **Live camera view.** Tapping a Home Assistant camera on the Smart Home tab or widget now opens live video (marked ● LIVE) instead of a snapshot. It works with any camera in Home Assistant, including Frigate cameras, and plays on old iPads and Raspberry Pi screens. The stream stops when the view is closed or the screensaver starts. If a camera can't stream, the view falls back to a snapshot every 2 seconds. Camera tiles still show snapshots that refresh every few seconds, to keep the load light.
+
 ## 1.12.0 — 2026-12-10
 
 ### Added
