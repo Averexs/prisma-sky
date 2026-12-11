@@ -4,6 +4,11 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.16.1 — 2026-12-11
+
+### Fixed
+- The edges of the drawing pad were hard to see, because its white canvas blended into the white panel and the tools above it. The tools now sit in their own gray strip, and the canvas has a clear border and a soft shadow.
+
 ## 1.16.0 — 2026-12-11
 
 ### Added
