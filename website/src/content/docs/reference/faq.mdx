@@ -1,0 +1,40 @@
+---
+title: FAQ
+description: Common questions about Prisma Sky.
+---
+
+### Is Prisma Sky really free?
+
+Yes. It's free and open source, with no subscription, accounts or ads. You run it on your own computer.
+
+### Do I need an iPad?
+
+No. Any browser works: an Android tablet, a laptop, a Raspberry Pi with a screen, or a TV with a browser. It's built to run especially well on old iPads, which are often sitting unused in a drawer.
+
+### What do I need to run it?
+
+Something that's always on at home and can run Docker: a PC, a Mac, a NAS or a Raspberry Pi. See [Install](/start/install/).
+
+### Can I add events to Google Calendar from the tablet?
+
+Not directly. Prisma Sky subscribes to your calendars read-only. Events added on the tablet are saved in Prisma Sky and shown alongside your other calendars. Two-way Google sync would need a Google sign-in, which Prisma Sky avoids.
+
+### How often do calendars update?
+
+Every 15 minutes by default. You can change that under **Settings → Calendar sync interval**. Changes made in the admin console reach the tablet within about 8 seconds.
+
+### A recipe website won't import. What can I do?
+
+Some sites block apps from reading their pages. Copy the recipe's text and paste it into **＋ Add** instead. Prisma Sky picks out the ingredients and steps. The **Save to Prisma Sky** browser bookmark, in the **Advanced** panel under **Admin → Recipes**, works on most sites too.
+
+### Can I use it away from home?
+
+Yes, through a VPN such as Tailscale. Don't open it to the internet directly. See [Security](/reference/security/).
+
+### Where's my data stored?
+
+In the `data` folder next to your `docker-compose.yml`. See [Updates & backups](/reference/updates-backups/).
+
+### How do I report a bug or suggest a feature?
+
+Open an issue on [GitHub](https://github.com/Averexs/prisma-sky/issues).

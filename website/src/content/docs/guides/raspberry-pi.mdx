@@ -1,0 +1,49 @@
+---
+title: Raspberry Pi
+description: Run the Prisma Sky server on a Raspberry Pi, use a Pi with a screen as the display, and add a Prisma Sky boot splash.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+import { Image } from 'astro:assets';
+import splash from '../../../assets/screenshots/pi-splash.png';
+
+A Raspberry Pi can do two jobs for Prisma Sky: run the **server**, and act as a **display** connected to a TV or touchscreen. One Pi can do both.
+
+## Run the server on a Pi
+
+The Docker image includes builds for `arm64` and `armv7`, so the [normal install](/start/install/) works on a Raspberry Pi 3, 4 or 5 with [Docker installed](https://docs.docker.com/engine/install/debian/). A Pi 4 or 5 with 2 GB of memory or more is comfortable. On a very small Pi, set `BROWSER_IMPORT=0` to save memory. Recipe import then falls back to pasting the text for the few sites that need a real browser.
+
+## Use a Pi as the display
+
+[FullPageOS](https://github.com/guysoft/FullPageOS) is a Raspberry Pi system that boots straight into a full-screen web page, which makes it a good fit for a wall display.
+
+<Steps>
+
+1. Flash FullPageOS to an SD card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/), setting up Wi-Fi in the Imager's settings.
+2. Before you put the card in the Pi, open its boot partition on your computer and edit `fullpageos.txt`. Replace the address in it with your dashboard's, for example `http://192.168.1.20:8080/`.
+3. Put the card in the Pi and start it. It opens the dashboard full-screen.
+
+</Steps>
+
+If the server runs on the same Pi, use `http://localhost:8080/`.
+
+## Boot splash
+
+Replace the boot screen with a Prisma Sky one. It works on FullPageOS and on Raspberry Pi OS (Bookworm and Trixie, desktop or Lite).
+
+<Image src={splash} alt="The Prisma Sky boot splash: a rainbow rising over the horizon under a starry sky" widths={[800, 1336]} sizes="(max-width: 50rem) 100vw, 50rem" />
+
+On the Pi, run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Averexs/prisma-sky/main/extras/raspberry-pi-splash/install.sh | sudo bash
+```
+
+Then restart with `sudo reboot`. The script recognizes FullPageOS or Raspberry Pi OS, picks the image that matches your screen (including the official touch displays) and keeps a copy of the original.
+
+- To also hide the rainbow square that flashes at power-on, add `-s -- --no-rainbow` after `sudo bash`.
+- To put the original splash back, add `-s -- --restore` instead.
+
+<Aside type="tip">
+Without the command line: put the FullPageOS SD card in your computer and replace `splash.png` on the boot partition with one of the [splash images](https://github.com/Averexs/prisma-sky/tree/main/extras/raspberry-pi-splash), renamed to `splash.png`.
+</Aside>

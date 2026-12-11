@@ -1,0 +1,133 @@
+---
+title: Prisma Sky
+description: A free, self-hosted family calendar and dashboard. Turn an old iPad into a Skylight-style wall display, with no subscription and no cloud account.
+template: splash
+hero:
+  title: 'Your family’s day, <span>at a glance</span>'
+  tagline: Prisma Sky is a free, self-hosted family calendar and dashboard. It turns an old iPad into a beautiful wall display for calendars, chores, meals, lists, photos and your smart home. No subscription, no cloud account.
+  image:
+    file: ../../assets/logo.svg
+    alt: The Prisma Sky logo, a rainbow rising over the horizon
+  actions:
+    - text: Get started
+      link: /start/install/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/Averexs/prisma-sky
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components';
+import { Image } from 'astro:assets';
+import home from '../../assets/screenshots/ipad-home.png';
+import calendar from '../../assets/screenshots/ipad-calendar.png';
+import chores from '../../assets/screenshots/ipad-chores.png';
+import meals from '../../assets/screenshots/ipad-meals.png';
+import recipe from '../../assets/screenshots/ipad-recipe.png';
+import smarthome from '../../assets/screenshots/ipad-smarthome.png';
+import iphone from '../../assets/screenshots/iphone.png';
+import admin from '../../assets/screenshots/admin-layout.png';
+import v from '../../data/version.json';
+
+<div class="ps-shot">
+  <Image src={home} alt="Prisma Sky on an iPad: clock, weather, countdowns, today's events and chores, meals, a photo frame and the grocery list" widths={[800, 1336]} sizes="(max-width: 64rem) 100vw, 64rem" loading="eager" />
+</div>
+
+<h2 class="ps-section">Everything your family needs, in one place</h2>
+<div class="ps-stripe"></div>
+
+<CardGrid>
+  <Card title="📅 Shared calendar">
+    Bring in Google, iCloud, Outlook, school and sports calendars. Every person gets their own color, with day, week, month and list views.
+  </Card>
+  <Card title="✅ Chores & rewards">
+    Morning, afternoon and evening routines for each kid. Finished chores earn stars, and stars buy rewards.
+  </Card>
+  <Card title="🍽️ Meals & recipes">
+    Import recipes from almost any website or from RecipeSage, plan the week, and send the ingredients to your grocery list in one tap.
+  </Card>
+  <Card title="🛒 Lists">
+    Groceries, to-dos, packing lists and more. Anyone can add to them from the tablet, their phone or the admin console.
+  </Card>
+  <Card title="💡 Smart home">
+    Control Home Assistant lights, thermostats, locks, garage doors and cameras, with a layout taken from your own Lovelace dashboard.
+  </Card>
+  <Card title="🖼️ Photos & sleep mode">
+    A family photo frame and screensaver, plus a dim clock or black screen overnight.
+  </Card>
+</CardGrid>
+
+<h2 class="ps-section">See it in action</h2>
+<div class="ps-stripe"></div>
+
+<div class="ps-gallery">
+  <figure><Image src={calendar} alt="Week calendar with color-coded events for each family member" widths={[600, 1000]} sizes="(max-width: 40rem) 100vw, 32rem" /><figcaption>Week calendar, color-coded by person</figcaption></figure>
+  <figure><Image src={chores} alt="Chore chart with a column for each family member" widths={[600, 1000]} sizes="(max-width: 40rem) 100vw, 32rem" /><figcaption>Chore chart with stars</figcaption></figure>
+  <figure><Image src={meals} alt="Weekly meal plan" widths={[600, 1000]} sizes="(max-width: 40rem) 100vw, 32rem" /><figcaption>Weekly meal plan</figcaption></figure>
+  <figure><Image src={recipe} alt="A recipe with servings, ingredients and steps" widths={[600, 1000]} sizes="(max-width: 40rem) 100vw, 32rem" /><figcaption>Recipes with servings scaling</figcaption></figure>
+  <figure><Image src={smarthome} alt="Smart Home tab with Home Assistant lights, thermostat, locks and a camera" widths={[600, 1000]} sizes="(max-width: 40rem) 100vw, 32rem" /><figcaption>Smart Home with Home Assistant</figcaption></figure>
+  <figure><Image src={admin} alt="The admin console's drag-and-drop home screen editor" widths={[600, 1000]} sizes="(max-width: 40rem) 100vw, 32rem" /><figcaption>Drag-and-drop layout editor</figcaption></figure>
+</div>
+
+<h2 class="ps-section">Made for the iPad in your drawer</h2>
+<div class="ps-stripe"></div>
+
+<CardGrid>
+  <Card title="Runs on old iPads" icon="laptop">
+    The dashboard works in Safari on iOS 9.3 and newer. That covers the iPad 2, iPad mini and every model since. Tapping is fast, and it adapts to landscape or portrait.
+  </Card>
+  <Card title="Great on iPhone too" icon="phone">
+    Open the same address on a phone and you get a proper phone layout, with a tab bar and full-size text. Add it to your home screen like an app.
+  </Card>
+  <Card title="Set up in a browser" icon="setting">
+    Family members, calendars, chores, the home screen layout, themes and fonts are all set up in a web admin console. You never edit a config file.
+  </Card>
+  <Card title="Private by design" icon="approve-check">
+    It runs on your own computer, NAS or Raspberry Pi. Your family's schedule never leaves your home, and there's nothing to subscribe to.
+  </Card>
+</CardGrid>
+
+<div class="ps-gallery" style="max-width:64rem;margin-inline:auto">
+  <figure style="grid-column:1/-1"><Image src={iphone} alt="Prisma Sky on iPhone: home, month calendar, a recipe and the meal plan" widths={[800, 1336]} sizes="(max-width: 64rem) 100vw, 64rem" /><figcaption>The same dashboard on an iPhone</figcaption></figure>
+</div>
+
+<h2 class="ps-section">Up and running in two minutes</h2>
+<div class="ps-stripe"></div>
+
+If you have Docker, you're nearly done. Images are built for regular PCs and NAS boxes (amd64) and for Raspberry Pi (arm64 and armv7).
+
+<Steps>
+
+1. Save this as `docker-compose.yml`:
+
+   ```yaml
+   services:
+     prisma-sky:
+       image: ghcr.io/averexs/prisma-sky:latest
+       restart: unless-stopped
+       ports:
+         - "8080:8080"
+       environment:
+         - ADMIN_PASSWORD=change-me
+         - TZ=America/New_York
+       volumes:
+         - ./data:/data
+   ```
+
+2. Start it with `docker compose up -d`.
+
+3. Open `http://<your-server>:8080/admin` to set things up, then `http://<your-server>:8080/` on the iPad.
+
+</Steps>
+
+<CardGrid>
+  <LinkCard title="Full install guide" description="Every option, updating, and running without Docker." href="/start/install/" />
+  <LinkCard title="Set up the iPad" description="Full screen, never sleeping, locked to the dashboard." href="/start/devices/" />
+</CardGrid>
+
+<div class="ps-cta">
+  <h2>Free and open source</h2>
+  <p>Prisma Sky is free to use, with no accounts, ads or tracking. The current version is <strong>{v.version}</strong>. See what's new in the changelog.</p>
+  <a class="sl-link-button not-content" style="display:inline-block;padding:.75rem 1.5rem;border-radius:999px;background:#fff;color:#161c40;font-weight:700;text-decoration:none" href="/changelog/">What's new →</a>
+</div>

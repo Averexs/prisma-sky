@@ -1,0 +1,60 @@
+---
+title: Smart home (Home Assistant)
+description: Control Home Assistant lights, thermostats, locks, garage doors and cameras from Prisma Sky.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+import { Image } from 'astro:assets';
+import shot from '../../../assets/screenshots/ipad-smarthome.png';
+
+Prisma Sky can show and control your [Home Assistant](https://www.home-assistant.io/) devices in a **💡 Smart Home** tab and a home screen widget. The tiles are drawn by Prisma Sky itself, so they're fast on old iPads and fit the iPhone layout too.
+
+<Image src={shot} alt="The Smart Home tab with lights, a thermostat, locks, a garage door and a camera" widths={[800, 1336]} sizes="(max-width: 50rem) 100vw, 50rem" />
+
+## Connect Home Assistant
+
+<Steps>
+
+1. In Home Assistant, click your name at the bottom of the sidebar and open the **Security** tab. Under **Long-lived access tokens**, click **Create token**, name it "Prisma Sky" and copy it. It's only shown once.
+
+2. In Prisma Sky's admin console, go to **Smart Home**. Enter your Home Assistant address, such as `http://homeassistant.local:8123` or `http://192.168.1.20:8123`, and paste the token.
+
+3. Click **Test connection**, then **Save & connect**. The Smart Home tab turns on by itself.
+
+</Steps>
+
+## Choose what appears
+
+You can lay out the Smart Home tab in two ways.
+
+**Use a Home Assistant dashboard (recommended).** In Home Assistant, go to **Settings → Dashboards → Add dashboard** and make a dashboard just for Prisma Sky. Then pick it in the admin console. Prisma Sky turns it into tiles:
+
+- each **view** becomes a tab
+- **headings** and card titles become groups
+- every card's devices become tiles
+
+Changes you make in Home Assistant show up on the tablet within seconds. Standard cards (tile, entities, glance, button, thermostat, light, media control, picture entity and others) translate directly. Custom cards such as Mushroom or button-card are shown as simple tiles for the devices they use. The preview in the admin console lets you hide any device from the tablet.
+
+**Pick devices here.** Choose devices and sort them into named groups in the admin console instead.
+
+For the **home screen widget**, pick your **favorites** on the same page, then add the **💡 Smart Home** widget under **Home layout**.
+
+## Using the tiles
+
+- Tap a **light, switch or fan** tile to turn it on or off.
+- Tap a light's or fan's **icon** for a big dimmer you drag up and down for brightness or speed. Color bulbs also get color swatches.
+- Tap a **scene or script** to run it.
+- **Thermostats, locks, garage doors, blinds, TVs and speakers, vacuums and cameras** open a panel with their controls.
+- Open doors and unlocked locks get an orange outline, so they stand out.
+
+Changes made anywhere, whether in Home Assistant, by a voice assistant or at a wall switch, appear on the tablet within a second or two.
+
+## Security
+
+- The token stays on the Prisma Sky server, never on the iPad.
+- The dashboard can only see and control the devices on its Smart Home layout.
+- With a **parent PIN** set, unlocking doors, opening garage doors and gates, and disarming the alarm ask for it. Locking and closing never do. You can choose which of these need the PIN.
+
+<Aside>
+Use a local `http://` address for Home Assistant if you can. If you use HTTPS, Home Assistant needs a certificate the Prisma Sky container trusts.
+</Aside>

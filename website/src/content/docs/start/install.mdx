@@ -1,0 +1,104 @@
+---
+title: Install Prisma Sky
+description: Run Prisma Sky with Docker on a PC, NAS or Raspberry Pi in a couple of minutes.
+---
+
+import { Steps, Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+Prisma Sky runs as a small server on a computer in your home. That can be a PC, a Mac, a NAS (Synology, Unraid, TrueNAS…) or a Raspberry Pi. Your iPads and phones then open it in a browser. The easiest way to run it is **Docker**.
+
+Images are published for `amd64` (most PCs and NAS boxes), `arm64` and `armv7` (Raspberry Pi), at `ghcr.io/averexs/prisma-sky`.
+
+## Install with Docker Compose
+
+<Steps>
+
+1. Make a folder for Prisma Sky (for example `prisma-sky`) and save this file in it as `docker-compose.yml`:
+
+   ```yaml title="docker-compose.yml"
+   services:
+     prisma-sky:
+       image: ghcr.io/averexs/prisma-sky:latest
+       container_name: prisma-sky
+       restart: unless-stopped
+       ports:
+         - "8080:8080"
+       environment:
+         - ADMIN_PASSWORD=change-me       # password for the admin console
+         - TZ=America/New_York            # your time zone
+       volumes:
+         - ./data:/data
+   ```
+
+   Change `ADMIN_PASSWORD` to a password of your own, and set `TZ` to your [time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), for example `Europe/London` or `America/Los_Angeles`.
+
+2. Start it from that folder:
+
+   ```bash
+   docker compose up -d
+   ```
+
+3. Open the admin console at `http://<your-server>:8080/admin` and sign in with your password. Replace `<your-server>` with the computer's IP address, for example `192.168.1.20`.
+
+4. Open the dashboard at `http://<your-server>:8080/` on your iPad. [Set up the iPad](/start/devices/) next.
+
+</Steps>
+
+Everything Prisma Sky stores goes in the `data` folder next to `docker-compose.yml`: one `db.json` file plus your photos. There's no database to manage.
+
+<Aside type="tip" title="Give the server a fixed address">
+Set up a DHCP reservation for the server in your router, so its IP address never changes. Otherwise the iPad's home-screen icon can stop working after a router restart.
+</Aside>
+
+## Other ways to run it
+
+<Tabs>
+  <TabItem label="docker run">
+
+  ```bash
+  docker run -d --name prisma-sky --restart unless-stopped \
+    -p 8080:8080 \
+    -e ADMIN_PASSWORD=change-me -e TZ=America/New_York \
+    -v "$(pwd)/data:/data" \
+    ghcr.io/averexs/prisma-sky:latest
+  ```
+
+  </TabItem>
+  <TabItem label="Build from source">
+
+  ```bash
+  git clone https://github.com/Averexs/prisma-sky.git
+  cd prisma-sky
+  docker compose -f docker-compose.build.yml up -d --build
+  ```
+
+  </TabItem>
+  <TabItem label="Without Docker">
+
+  You need Node.js 18 or newer.
+
+  ```bash
+  git clone https://github.com/Averexs/prisma-sky.git
+  cd prisma-sky
+  npm install
+  ADMIN_PASSWORD=secret TZ=America/New_York npm run dev   # stores data in ./data
+  ```
+
+  Recipe import from sites that need a real browser uses Chromium. The Docker image includes it; without Docker, those sites fall back to pasting the recipe text.
+
+  </TabItem>
+</Tabs>
+
+## Updating
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Your data in `./data` is kept. To stay on one version, use a version tag such as `ghcr.io/averexs/prisma-sky:1.11.1` instead of `:latest`. The [changelog](/changelog/) lists what changed in each version, and the version you're running is shown at the bottom of the admin console's menu.
+
+## Next steps
+
+- [Set up the iPad and iPhone](/start/devices/)
+- [First steps in the admin console](/start/first-steps/)
+- [All settings and environment variables](/reference/configuration/)

@@ -1,0 +1,28 @@
+---
+title: Updates & backups
+description: Keep Prisma Sky up to date and your family's data safe.
+---
+
+## Updating
+
+From the folder with your `docker-compose.yml`:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Your data is kept. The iPad picks up the new version on its own. The version you're running is shown at the bottom of the admin console's menu, and the [changelog](/changelog/) lists what changed.
+
+To stay on a particular version, replace `:latest` with a version number, for example `ghcr.io/averexs/prisma-sky:1.11.1`. `:1.11` follows the latest 1.11.x fixes.
+
+## Backups
+
+**Admin → Backup & restore** downloads all of your settings and content as one JSON file, and can restore it.
+
+That file doesn't include photos. To back up everything, including photos, copy the whole `data` folder next to your `docker-compose.yml`. It's safe to copy while Prisma Sky is running.
+
+Recipes can also be exported on their own as a JSON-LD file from **Admin → Recipes**. RecipeSage and Tandoor can import that file too.
+
+## Moving to another computer
+
+Copy the `data` folder and your `docker-compose.yml` to the new machine, then run `docker compose up -d` there.

@@ -1,0 +1,50 @@
+---
+title: Meals & recipes
+description: Save recipes from almost any website or another recipe app, plan the week, and fill the grocery list in one tap.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+## Add a recipe
+
+Open the **Recipes** tab on the iPad or phone (or **Admin → Recipes**), tap **＋ Add**, and paste either:
+
+- **A link to a recipe.** It also works with a link inside a shared message, like "Check out this recipe! https://…". Prisma Sky reads the recipe details that most recipe sites publish. If a site doesn't publish them, Prisma Sky opens the page in a browser built into the app, lets it finish loading, and reads the recipe there.
+- **The recipe's text.** Copy it from a website, an email or a message. Prisma Sky picks out the title, ingredients, steps, servings, times and notes.
+
+You see the result before it's saved. Some websites don't allow apps to read their pages at all. Prisma Sky tells you when that happens, and pasting the text works instead. You can also **✍️ type a recipe in** yourself.
+
+<Aside type="tip">
+Under **Admin → Recipes**, the **Advanced** panel has a **Save to Prisma Sky** bookmark for your web browser. It sends whatever recipe you have open, even on sites that block apps.
+</Aside>
+
+## Move from RecipeSage or another app
+
+Prisma Sky can import recipe exports in **JSON-LD** format, the standard recipe format that RecipeSage, Tandoor and many other apps use.
+
+<Steps>
+
+1. Export your recipes. In RecipeSage, that's **Settings → Export Recipe Data → JSON-LD**.
+2. On the iPad or phone, tap **＋ Add → 📁 Import recipes from another app**, or drop the file on **Admin → Recipes → Import from another app**.
+3. Check the preview, which shows how many recipes were found and which ones you already have, then tap **Import**.
+
+</Steps>
+
+Photos download in the background. RecipeSage's free accounts keep only small 200×200 photos, so when a photo in the file is small, Prisma Sky fetches the full-size one from the recipe's original website. **✨ Get sharper photos** does the same for recipes you imported earlier.
+
+To go the other way, **Admin → Recipes** has a link that downloads every recipe as JSON-LD, and each recipe has an **⬇️ Export** button. RecipeSage, Tandoor and Prisma Sky can all import those files, so they also make a handy backup.
+
+## Using recipes
+
+From a recipe you can:
+
+- **Change servings:** ingredient amounts scale automatically
+- **📅 Plan meal:** add it to a day and meal
+- **🛒 Add to list:** add its ingredients to a grocery list, after unticking what you already have
+- **Favorite** it, and follow the steps one at a time while you cook
+
+## Meal planning
+
+The **Meals** tab shows the week as a grid. Tap any slot to pick one of your recipes or just type a dish. Meal slots (breakfast, lunch, dinner, snack…) can be changed under **Settings → Meal slots**.
+
+**🛒 Shop** adds every ingredient for the week's planned recipes to your grocery list, skipping items that are already on it.

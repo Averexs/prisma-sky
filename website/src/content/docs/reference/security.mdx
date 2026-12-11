@@ -1,0 +1,24 @@
+---
+title: Security
+description: How Prisma Sky is protected, and how to use it safely.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Prisma Sky is designed for your **home network**.
+
+- **The dashboard is open to anyone on your network.** That's what makes a shared family tablet work without logins. It also means anyone on your Wi-Fi can view and change what the dashboard allows.
+- **The admin console is protected** by `ADMIN_PASSWORD`, with a 30-day login cookie and limits on repeated wrong passwords.
+- **The parent PIN** keeps little hands away from rewards, deletions and door locks. It's a convenience lock, not a security barrier.
+
+<Aside type="caution" title="Don't expose it to the internet">
+Don't forward port 8080 on your router. To reach Prisma Sky away from home, use a VPN such as [Tailscale](https://tailscale.com/) or WireGuard, or a reverse proxy that adds its own login.
+</Aside>
+
+## Your data
+
+Everything stays on your own computer: one `db.json` file and your photos. Prisma Sky has no accounts and no tracking, and it doesn't send your data anywhere. It only makes the outside requests you set up: your calendar feeds, the weather (from Open-Meteo), recipe pages you import, and your Home Assistant.
+
+## Home Assistant
+
+The Home Assistant token is kept on the server and never sent to the tablet. The tablet can only control the devices you put on its Smart Home layout, and unlocking or opening doors can require the parent PIN.

@@ -1,0 +1,43 @@
+---
+title: Set up the iPad & iPhone
+description: Make Prisma Sky run full-screen on an iPad, keep it awake, and add it to your iPhone.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+Prisma Sky's dashboard is a web app. There's nothing to install from the App Store. Once it's on the home screen, it runs full-screen with no browser bars, like a native app.
+
+## iPad
+
+<Steps>
+
+1. Open **Safari** on the iPad and go to `http://<your-server>:8080/`.
+2. Tap **Share → Add to Home Screen**, then launch Prisma Sky from its new icon.
+3. Keep the screen on: **Settings → Display & Brightness → Auto-Lock → Never**, and keep the iPad plugged in.
+4. Optional: lock the iPad to the dashboard with **Settings → Accessibility → Guided Access**. Start it by triple-clicking the home (or top) button while Prisma Sky is open.
+
+</Steps>
+
+<Aside type="tip">
+Turn on **Nightly sleep mode** in the admin console under **Sleep & screensaver** to dim the dashboard overnight. Web apps can't switch the iPad's backlight off. If you want the screen fully dark, pick **Black screen** and lower the brightness.
+</Aside>
+
+### Which iPads work?
+
+The dashboard is written to run on **Safari for iOS 9.3 and newer**. That covers the iPad 2, 3 and 4, iPad mini 1–4, iPad Air 1–2 and every newer model. It works in landscape and portrait. In portrait, widgets stack and the tab bar moves to the bottom.
+
+Newer emoji can show up as blank boxes on older iOS versions. The emoji picker in the admin console checks which emoji your iPad can display and only offers those.
+
+## iPhone
+
+Open the same address in Safari on your phone. The dashboard switches to a phone layout automatically, with a tab bar at the bottom, screens stacked one after another, and full-size text. Use **Share → Add to Home Screen** for an app icon.
+
+The admin console at `/admin` works on a phone too, with a slide-out menu.
+
+## Away from home
+
+Prisma Sky is meant to stay on your home network. To use it from your phone when you're out, connect through a VPN such as [Tailscale](https://tailscale.com/) or WireGuard rather than opening the port to the internet. See [Security](/reference/security/).
+
+## Raspberry Pi with a screen
+
+You can also run the dashboard on a Raspberry Pi connected to a TV or touchscreen. See the [Raspberry Pi guide](/guides/raspberry-pi/).

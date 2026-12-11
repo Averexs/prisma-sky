@@ -1,0 +1,48 @@
+---
+title: Calendars
+description: Bring Google, iCloud, Outlook and other calendars into Prisma Sky, and add events on the tablet.
+---
+
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+Prisma Sky shows everyone's calendars together, color-coded by family member. You can view them by **Day** (one column per person), **Week**, **Month** or as a **List**, and filter to just one person.
+
+## Connect a calendar
+
+In the admin console, go to **Calendars → Add calendar**, paste the calendar's iCal link and click **Test URL**. Then choose who it **belongs to**, so its events take that person's color, or pick a color of its own.
+
+<Tabs>
+  <TabItem label="Google">
+  1. Open [Google Calendar](https://calendar.google.com) on a computer and go to **Settings**.
+  2. Under **Settings for my calendars**, click the calendar.
+  3. In **Integrate calendar**, copy the **Secret address in iCal format**.
+  </TabItem>
+  <TabItem label="iCloud">
+  1. In the Calendar app (or at icloud.com), click the share icon next to the calendar.
+  2. Turn on **Public Calendar** and copy the link. A link starting with `webcal://` is fine.
+  </TabItem>
+  <TabItem label="Outlook">
+  1. In Outlook on the web, go to **Settings → Calendar → Shared calendars**.
+  2. Under **Publish a calendar**, choose the calendar and **Can view all details**, then **Publish**.
+  3. Copy the **ICS** link.
+  </TabItem>
+  <TabItem label="Others">
+  School, sports-team and holiday calendars usually offer an **iCal**, **ICS** or **Subscribe** link. Most calendar apps can share one too.
+  </TabItem>
+</Tabs>
+
+Calendars are checked for changes every **15 minutes**. You can change that under **Settings → Calendar sync interval**.
+
+<Aside>
+Connected calendars are **read-only** in Prisma Sky: to change one of their events, change it in Google, iCloud or Outlook. Events you add on the tablet or in the admin console are stored in Prisma Sky itself.
+</Aside>
+
+## Add events on the tablet
+
+Tap **＋** in the Calendar tab to add an event, with a time or all day, for one or more people. Events can repeat **daily, weekly, every two weeks, monthly or yearly**. When you delete a repeating event, you choose between **just this one** and **all of them**.
+
+If you don't want events added on the tablet, turn it off under **Navigation tabs → Tablet permissions**.
+
+## Birthdays
+
+Add a birthday to a family member under **Family**, and it shows on the calendar every year.

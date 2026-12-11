@@ -1,0 +1,39 @@
+---
+title: Configuration
+description: Environment variables for the Prisma Sky container, and where each setting lives.
+---
+
+Almost everything is set up in the admin console. The few things that must be decided before Prisma Sky starts are environment variables in `docker-compose.yml`.
+
+## Environment variables
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ADMIN_PASSWORD` | *(empty: no login)* | Password for the admin console at `/admin`. **Set this.** |
+| `TZ` | UTC | **Your time zone**, for example `America/New_York`. All-day events, chores and repeating events use it. |
+| `PORT` | `8080` | Port inside the container. |
+| `DATA_DIR` | `/data` | Where `db.json` and photos are stored. |
+| `SESSION_SECRET` | generated automatically | Signs admin login cookies. |
+| `BROWSER_IMPORT` | `1` | Recipe import opens pages in the built-in Chromium browser when needed. Set to `0` to turn this off and save memory on very small machines. |
+| `ALLOW_PRIVATE_FETCH` | `0` | Set to `1` to allow recipe import from addresses on your own network (for example a self-hosted Mealie or Tandoor). It's off by default so the import can't be used to probe your network. |
+
+## Ports and paths
+
+- **Dashboard:** `http://<your-server>:8080/`
+- **Admin console:** `http://<your-server>:8080/admin`
+- **Data:** everything lives in the folder mounted at `/data`: `db.json` plus a `photos` folder.
+
+To use a different port on your network, change the left side of the port mapping, for example `"80:8080"`.
+
+## Settings in the admin console
+
+| Section | What's there |
+|---|---|
+| Home layout | Widgets, grid size and spacing |
+| Appearance | Theme, colors, dark mode, font, text size, background |
+| Navigation tabs | Tab order, names and icons; tablet permissions |
+| Settings | Clock format, first day of the week, calendar view and sync interval, parent PIN, meal slots, weather location and units |
+| Sleep & screensaver | Idle photo screensaver and nightly sleep mode |
+| Family, Calendars, Chores, Rewards, Meal Plan, Recipes, Lists, Countdowns, Message Board, Photos | Your family's content |
+| Smart Home | Home Assistant connection and layout |
+| Backup & restore | Download or restore everything |

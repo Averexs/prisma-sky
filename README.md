@@ -7,6 +7,8 @@
   <a href="https://github.com/Averexs/prisma-sky/actions/workflows/docker.yml"><img src="https://github.com/Averexs/prisma-sky/actions/workflows/docker.yml/badge.svg" alt="Docker image build"></a>
 </p>
 
+**🌈 [prisma-sky.com](https://prisma-sky.com)** — guides, screenshots and the full documentation.
+
 A self-hosted, Skylight-style family wall calendar and dashboard. It's built to turn an **old iPad** into a full-screen family hub, and it works on your **iPhone** too. It runs in **Docker**, and you set up everything from a **web admin console**.
 
 - **Dashboard (iPad / iPhone):** `http://<server-ip>:8080/`

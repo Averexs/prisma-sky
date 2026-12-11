@@ -1,0 +1,54 @@
+/* Prisma Sky brand: night-sky navy, the app's periwinkle accent, rainbow highlights */
+:root {
+  --ps-red: #ff5e62; --ps-orange: #ff9a44; --ps-yellow: #ffd046; --ps-green: #58cc80; --ps-blue: #40a0ff; --ps-purple: #966ef0;
+  --ps-rainbow: linear-gradient(90deg, var(--ps-red), var(--ps-orange), var(--ps-yellow), var(--ps-green), var(--ps-blue), var(--ps-purple));
+}
+:root[data-theme='dark'] {
+  --sl-color-accent-low: #1f2a66;
+  --sl-color-accent: #6f8bff;
+  --sl-color-accent-high: #c9d4ff;
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #e6e8f6;
+  --sl-color-gray-2: #c2c6e2;
+  --sl-color-gray-3: #8d93c0;
+  --sl-color-gray-4: #555c8e;
+  --sl-color-gray-5: #333a6b;
+  --sl-color-gray-6: #1d2350;
+  --sl-color-black: #121638;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #dde3ff;
+  --sl-color-accent: #4a63e0;
+  --sl-color-accent-high: #1e2a75;
+  --sl-color-white: #161c40;
+  --sl-color-gray-1: #252b55;
+  --sl-color-gray-2: #3b4170;
+  --sl-color-gray-3: #5d638f;
+  --sl-color-gray-4: #9095b8;
+  --sl-color-gray-5: #c7cae0;
+  --sl-color-gray-6: #eceef8;
+  --sl-color-gray-7: #f6f7fc;
+  --sl-color-black: #ffffff;
+}
+.site-title img { height: 2.1rem; width: auto; }
+.site-title { font-weight: 700; letter-spacing: -0.01em; }
+
+/* ---------- landing page ---------- */
+.hero { padding-bottom: 1rem; }
+.hero h1 { font-size: clamp(2.6rem, 6vw, 4rem); letter-spacing: -0.03em; }
+.hero h1 span, .rainbow-text { background: var(--ps-rainbow); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero img { max-height: 14rem; width: auto; }
+.ps-shot { margin: 0 auto 1rem; max-width: 64rem; }
+.ps-shot img, .ps-gallery img { width: 100%; height: auto; border-radius: 1rem; box-shadow: 0 1.5rem 3.5rem -1.2rem rgba(10, 14, 45, 0.55); border: 1px solid var(--sl-color-gray-5); }
+.ps-section { margin-top: 4rem !important; text-align: center; }
+.ps-section + p { text-align: center; max-width: 42rem; margin-inline: auto; color: var(--sl-color-gray-2); }
+.ps-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1.5rem; margin-top: 1.5rem; }
+.ps-gallery figure { margin: 0; }
+.ps-gallery figcaption { text-align: center; font-size: 0.9rem; color: var(--sl-color-gray-3); margin-top: 0.5rem; }
+.ps-stripe { height: 4px; border-radius: 4px; background: var(--ps-rainbow); max-width: 8rem; margin: 0.6rem auto 0; }
+.ps-cta { text-align: center; padding: 2.5rem 1.5rem; border-radius: 1.25rem; margin-top: 4rem;
+  background: radial-gradient(ellipse at 50% 120%, rgba(150, 110, 240, 0.35), transparent 60%), linear-gradient(#161c40, #29275f); color: #fff; }
+.ps-cta h2 { color: #fff; margin: 0; }
+.ps-cta p { color: #d7dbf5; max-width: 36rem; margin: 0.75rem auto 1.25rem; }
+.card .title { font-weight: 700; }
+.sl-markdown-content .ps-version { display: inline-block; font-size: 0.8rem; font-weight: 700; padding: 0.15rem 0.6rem; border-radius: 99px; background: var(--sl-color-accent-low); color: var(--sl-color-accent-high); }

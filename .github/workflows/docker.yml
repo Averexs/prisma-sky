@@ -8,6 +8,12 @@ name: Build & publish Docker image
 on:
   push:
     branches: [main]
+    # the website and the Pi splash aren't part of the image
+    paths-ignore:
+      - 'website/**'
+      - 'extras/**'
+      - 'docs/**'
+      - '.github/workflows/website.yml'
   workflow_dispatch:
 
 permissions:
