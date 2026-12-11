@@ -13,6 +13,7 @@ export default defineConfig({
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/Averexs/prisma-sky' }],
       editLink: { baseUrl: 'https://github.com/Averexs/prisma-sky/edit/main/website/' },
       customCss: ['./src/styles/custom.css'],
+      components: { Footer: './src/components/Footer.astro' },
       lastUpdated: true,
       head: [
         { tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' } },
