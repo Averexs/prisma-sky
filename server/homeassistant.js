@@ -25,7 +25,8 @@ function defaults() {
     manual: [],            // [{ title, entities: [entity_id] }]
     favorites: [],         // entity_ids for the Home screen widget
     pin: { locks: true, garage: true, alarm: true }, // ask for the parent PIN to unlock / open
-    hidden: []             // entity_ids hidden from the Lovelace layout
+    hidden: [],            // entity_ids hidden from the Lovelace layout
+    live: { url: '', streams: {} } // optional go2rtc (Frigate) address for smooth live video; streams: { camera entity: go2rtc stream name }
   };
 }
 function cfg() {
@@ -34,6 +35,8 @@ function cfg() {
   const c = d.homeassistant, def = defaults();
   Object.keys(def).forEach(k => { if (c[k] === undefined) c[k] = def[k]; });
   if (!c.pin || typeof c.pin !== 'object') c.pin = def.pin;
+  if (!c.live || typeof c.live !== 'object') c.live = def.live;
+  if (!c.live.streams || typeof c.live.streams !== 'object') c.live.streams = {};
   return c;
 }
 function configured() { const c = cfg(); return !!(c.url && c.token); }
@@ -404,7 +407,8 @@ function publicInfo() {
     connected: status.state === 'connected',
     views: configured() ? visibleLayout() : [],
     favorites: (c.favorites || []).filter(isEntityId),
-    pin: c.pin
+    pin: c.pin,
+    live: c.live.url ? { url: c.live.url, streams: c.live.streams } : null
   };
 }
 function snapshot(since) {
@@ -501,36 +505,85 @@ async function cameraImage(id, width) {
   return out;
 }
 
-// Live view: pipe Home Assistant's MJPEG stream (works for every camera, and
-// plays in an <img> even on iOS 9). Capped so a few open sheets can't swamp HA.
+// Live view (the fallback when go2rtc isn't set up, and on old iPads): Home
+// Assistant's MJPEG stream, re-sent as newest-frame-only. If a screen can't keep
+// up, old frames are dropped instead of queuing, so the picture never falls
+// behind; frames are also shrunk to the screen's size, which slow screens need.
 let liveCount = 0;
 const LIVE_MAX = 4, LIVE_MAX_MS = 10 * 60 * 1000;
+function indexOfBuf(buf, needle, from) { return buf.indexOf(needle, from || 0); }
 async function cameraStream(id, req, res) {
   if (!isEntityId(id) || domainOf(id) !== 'camera' || !allowedSet().has(id)) return res.status(403).end();
   if (liveCount >= LIVE_MAX) return res.status(503).end();
   const c = cfg();
   if (!c.url || !c.token) return res.status(502).end();
+  const width = Math.max(240, Math.min(1920, parseInt(req.query.w, 10) || 960));
   const ctl = new AbortController();
-  let done = false;
+  let done = false, latest = null, sending = false, sent = 0;
   liveCount++;
   const finish = () => { if (done) return; done = true; liveCount--; clearTimeout(cap); ctl.abort(); try { res.end(); } catch (e) {} };
   const cap = setTimeout(finish, LIVE_MAX_MS); // the tablet reopens it if it's still showing
   req.on('close', finish);
+
+  const B = 'prismaframe';
+  async function pump() {
+    if (sending || done) return;
+    sending = true;
+    try {
+      while (latest && !done) {
+        let jpg = latest; latest = null;
+        if (sharp) {
+          try { jpg = await sharp(jpg).resize(width, width, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 72 }).toBuffer(); } catch (e) {}
+        }
+        if (done) break;
+        const ok = res.write(Buffer.concat([Buffer.from('--' + B + '\r\nContent-Type: image/jpeg\r\nContent-Length: ' + jpg.length + '\r\n\r\n'), jpg, Buffer.from('\r\n')]));
+        sent++;
+        if (!ok) await new Promise(r => { res.once('drain', r); res.once('close', r); });
+      }
+    } finally { sending = false; }
+  }
+
   try {
     const r = await fetch(c.url.replace(/\/+$/, '') + '/api/camera_proxy_stream/' + id, { headers: { Authorization: 'Bearer ' + c.token }, signal: ctl.signal });
     if (!r.ok || !r.body) { if (!res.headersSent) res.status(502); return finish(); }
-    res.writeHead(200, { 'Content-Type': r.headers.get('content-type') || 'multipart/x-mixed-replace', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', Connection: 'close' });
+    res.writeHead(200, { 'Content-Type': 'multipart/x-mixed-replace; boundary=' + B, 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', Connection: 'close' });
     if (res.socket) res.socket.setNoDelay(true);
+    // pull whole JPEGs out of the stream: from a start marker (FFD8) to the next part's boundary or end marker
+    const SOI = Buffer.from([0xff, 0xd8]), EOI = Buffer.from([0xff, 0xd9]);
+    const m = /boundary="?([^";]+)"?/i.exec(r.headers.get('content-type') || '');
+    const bnd = m ? Buffer.from('--' + m[1].replace(/^--/, '')) : null;
+    let buf = Buffer.alloc(0);
     const reader = r.body.getReader();
     while (!done) {
       const { value, done: end } = await reader.read();
       if (end) break;
-      if (!res.write(Buffer.from(value))) await new Promise(ok => { res.once('drain', ok); res.once('close', ok); });
+      buf = buf.length ? Buffer.concat([buf, Buffer.from(value)]) : Buffer.from(value);
+      for (;;) {
+        const s0 = indexOfBuf(buf, SOI);
+        if (s0 < 0) { buf = buf.slice(Math.max(0, buf.length - 1)); break; }
+        let e0 = -1;
+        if (bnd) { const b0 = indexOfBuf(buf, bnd, s0 + 2); if (b0 >= 0) { e0 = buf.lastIndexOf(EOI, b0); if (e0 < s0) e0 = -1; else e0 += 2; } }
+        else { const x = indexOfBuf(buf, EOI, s0 + 2); if (x >= 0) e0 = x + 2; }
+        if (e0 < 0) { if (s0 > 0) buf = buf.slice(s0); if (buf.length > 8e6) buf = Buffer.alloc(0); break; }
+        latest = buf.slice(s0, e0);
+        buf = buf.slice(e0);
+      }
+      if (latest) pump();
     }
   } catch (e) {
     if (!res.headersSent && !done) res.status(502);
   }
   finish();
+}
+
+// The streams go2rtc (built into Frigate) offers, for the admin console's picker.
+async function go2rtcStreams(url) {
+  const base = normalizeUrl(url || cfg().live.url || '');
+  if (!base) throw new Error('Enter the go2rtc address first.');
+  const r = await fetch(base + '/api/streams', { signal: AbortSignal.timeout(6000) });
+  if (!r.ok) throw new Error('go2rtc answered HTTP ' + r.status + '. Check the address and that port 1984 is open on Frigate.');
+  const j = await r.json();
+  return Object.keys(j || {}).sort();
 }
 
 // ------------------------------------------------------------------ admin helpers
@@ -554,6 +607,14 @@ function saveConfig(b) {
   if (Array.isArray(b.favorites)) c.favorites = b.favorites.filter(isEntityId).slice(0, 24);
   if (Array.isArray(b.hidden)) c.hidden = b.hidden.filter(isEntityId).slice(0, 500);
   if (b.pin && typeof b.pin === 'object') c.pin = { locks: !!b.pin.locks, garage: !!b.pin.garage, alarm: !!b.pin.alarm };
+  if (b.live && typeof b.live === 'object') {
+    if (typeof b.live.url === 'string') c.live.url = b.live.url.trim() ? normalizeUrl(b.live.url) : '';
+    if (b.live.streams && typeof b.live.streams === 'object') {
+      const out = {};
+      Object.keys(b.live.streams).forEach(k => { const v = String(b.live.streams[k] || '').trim(); if (isEntityId(k) && /^[\w.:@-]{1,80}$/.test(v)) out[k] = v; });
+      c.live.streams = out;
+    }
+  }
   // first time it's set up: switch the Smart Home tab on
   if (configured()) {
     const tab = (db().settings.tabs || []).find(t => t.id === 'smarthome');
@@ -588,6 +649,6 @@ function onChange(f) { changeListeners.push(f); }
 function start() { cfg(); if (configured()) connect(); }
 
 module.exports = {
-  start, connect, probe, publicInfo, snapshot, act, cameraImage, cameraStream, adminConfig, saveConfig, entityList, dashboards, previewDashboard,
+  start, connect, probe, publicInfo, snapshot, act, cameraImage, cameraStream, go2rtcStreams, adminConfig, saveConfig, entityList, dashboards, previewDashboard,
   getStatus, layout, refreshLayout, translateLovelace, normalizeUrl, needsPin, onChange, seq: () => seq, units: () => haConfig && haConfig.unit_system
 };

@@ -621,6 +621,10 @@ app.get('/api/admin/db', (req, res) => {
   res.json(Object.assign(d, { calendarStatus: calendar.status() }));
 });
 
+app.get('/api/admin/ha/go2rtc', async (req, res) => {
+  try { res.json({ streams: await ha.go2rtcStreams(req.query.url) }); }
+  catch (e) { res.status(400).json({ error: e.name === 'TimeoutError' ? 'Couldn’t reach go2rtc at that address. Check it and that port 1984 is open on Frigate.' : (e.cause ? 'Couldn’t reach go2rtc at that address. Check it and that port 1984 is open on Frigate.' : e.message) }); }
+});
 app.get('/api/admin/ha', (req, res) => res.json({ config: ha.adminConfig(), status: ha.getStatus(), layout: ha.layout() }));
 app.put('/api/admin/ha', (req, res) => {
   try { ha.saveConfig(req.body || {}); } catch (e) { return bad(res, e.message === 'Invalid URL' ? 'That Home Assistant address doesn’t look right' : e.message); }

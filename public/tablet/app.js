@@ -2897,9 +2897,24 @@
   // Live view in the camera sheet: Home Assistant's MJPEG stream in an <img>.
   // If it can't play, fall back to a snapshot every 2 seconds.
   var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+  // Smooth video straight from go2rtc (built into Frigate) when it's set up and the
+  // browser can play it; otherwise Home Assistant's picture stream below.
+  function haGo2rtc(id) {
+    var live = haInfo().live;
+    if (!live || !live.url) return '';
+    if (!(window.MediaSource || window.ManagedMediaSource)) return '';                 // old iPads
+    if (location.protocol === 'https:' && live.url.indexOf('http:') === 0) return '';   // browsers block http inside https
+    var name = (live.streams && live.streams[id]) || id.replace(/^camera\./, '');
+    return live.url.replace(/\/+$/, '') + '/stream.html?src=' + encodeURIComponent(name) + '&mode=mse';
+  }
   function haLive(id) {
     haLiveStop();
     var box = document.querySelector('#ha-sheet .ha-livebox'); if (!box) return;
+    var g2 = haGo2rtc(id);
+    if (g2) {
+      box.innerHTML = '<div class="ha-g2"><iframe src="' + esc(g2) + '" allow="autoplay; fullscreen" scrolling="no"></iframe></div><span class="ha-livetag">● LIVE</span>';
+      return;
+    }
     var img = box.querySelector('.ha-live'), snap = box.querySelector('.ha-cam'), tag = box.querySelector('.ha-livetag');
     var shown = false;
     img.onload = function () {
@@ -2911,13 +2926,15 @@
       img.style.display = 'none'; tag.style.display = 'none'; snap.style.display = ''; snap.setAttribute('data-cam', id);
       HAS.liveTimer = setInterval(function () { if (!document.hidden) haCams(true); }, 2000);
     };
-    img.src = '/api/ha/camera/' + encodeURIComponent(id) + '/live?t=' + Date.now();
+    var w = Math.min(1920, Math.round((box.offsetWidth || 800) * (window.devicePixelRatio || 1)));
+    img.src = '/api/ha/camera/' + encodeURIComponent(id) + '/live?w=' + w + '&t=' + Date.now();
     // the server ends a stream after 10 minutes; reconnect while the sheet is still open
     HAS.liveRenew = setTimeout(function () { if (S.modal && S.modal.haE === id && !S.saverMode && !document.hidden) haLive(id); else haLiveStop(); }, 9 * 60 * 1000);
   }
   function haLiveStop() {
     clearInterval(HAS.liveTimer); clearTimeout(HAS.liveRenew);
     each(toArr(document.querySelectorAll('img.ha-live')), function (img) { img.onload = img.onerror = null; img.src = BLANK; });
+    each(toArr(document.querySelectorAll('.ha-g2 iframe')), function (f) { f.src = 'about:blank'; });
   }
   function haSheetRefresh() {
     var id = S.modal.haE, st = haSt(id), box = $('ha-sheet');

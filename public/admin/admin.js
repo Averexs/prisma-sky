@@ -854,11 +854,59 @@ SECTIONS.smarthome = async c => {
       <p class="hint" style="margin-top:0">${hasPin ? 'The tablet asks for the parent PIN before these actions. Locking and closing never ask.' : 'Set a parent PIN under <a href="#settings">Settings</a> to protect these actions.'}</p>
       <label class="check"><input type="checkbox" data-pin="locks" ${cf.pin.locks ? 'checked' : ''}> Unlocking doors</label>
       <label class="check"><input type="checkbox" data-pin="garage" ${cf.pin.garage ? 'checked' : ''}> Opening garage doors and gates</label>
-      <label class="check"><input type="checkbox" data-pin="alarm" ${cf.pin.alarm ? 'checked' : ''}> Disarming the alarm</label></div>`;
+      <label class="check"><input type="checkbox" data-pin="alarm" ${cf.pin.alarm ? 'checked' : ''}> Disarming the alarm</label></div>
+    <div class="panel"><h2>5. Smooth live video <small class="hint" style="font-weight:600">optional · for Frigate</small></h2>
+      <p class="hint" style="margin-top:0">Tapping a camera opens live video. Through Home Assistant, Frigate cameras only send a couple of pictures a second. If you use Frigate, enter its go2rtc address and screens that can play it get full, smooth video straight from Frigate. Old iPads keep using Home Assistant. You need port <b>1984</b> open on Frigate (<code>- "1984:1984"</code> under <code>ports:</code> in its Docker compose file).</p>
+      <div class="row" style="align-items:flex-end"><label class="f" style="flex:1;max-width:420px"><span>go2rtc address</span><input type="url" id="g2-url" value="${esc((cf.live || {}).url || '')}" placeholder="http://192.168.1.4:1984"></label>
+        <button class="btn" id="g2-check">Check</button><button class="btn primary" id="g2-save">Save</button></div>
+      <p id="g2-msg" class="hint"></p>
+      <div id="g2-cams"></div></div>`;
   $$('input[name=ha-src]', more).forEach(r => r.onchange = async () => { await haSave({ source: r.value }); SECTIONS.smarthome(c); });
   $$('[data-pin]', more).forEach(x => x.onchange = () => haSave({ pin: Object.assign({}, cf.pin, { [x.dataset.pin]: x.checked }) }));
   $('#ha-fav-add').onclick = () => haPicker('Favorites for the Home screen', cf.favorites || [], async ids => { await haSave({ favorites: ids }); SECTIONS.smarthome(c); });
   $$('#ha-favs [data-rm]').forEach(b => b.onclick = async () => { await haSave({ favorites: cf.favorites.filter(x => x !== b.dataset.rm) }); SECTIONS.smarthome(c); });
+
+  // smooth live video: go2rtc address + which stream each camera uses
+  const g2msg = (t, bad) => { const m = $('#g2-msg'); m.textContent = t; m.style.color = bad ? 'var(--danger,#d33)' : 'var(--muted)'; };
+  const camIds = (() => {
+    const all = [];
+    ((HA.layout && HA.layout.views) || []).forEach(v => v.groups.forEach(g => g.items.forEach(i => all.push(i.e))));
+    (cf.favorites || []).forEach(e => all.push(e));
+    return [...new Set(all.filter(e => e && e.indexOf('camera.') === 0))];
+  })();
+  const showCams = streams => {
+    const live = cf.live || { streams: {} }, box = $('#g2-cams');
+    if (!camIds.length) { box.innerHTML = '<p class="hint">No cameras on the Smart Home layout yet.</p>'; return; }
+    box.innerHTML = '<p class="hint" style="margin-bottom:6px">Stream for each camera. <b>Automatic</b> uses the stream with the camera’s name. Pick a smaller sub-stream for slow screens like a Raspberry Pi 3.</p>' + camIds.map(id => {
+      const auto = id.replace(/^camera\./, ''), cur = (live.streams || {})[id] || '';
+      const opts = [`<option value="">Automatic (${esc(auto)})</option>`].concat((streams || []).map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`));
+      if (cur && !(streams || []).includes(cur)) opts.push(`<option selected>${esc(cur)}</option>`);
+      return `<label class="f" style="max-width:420px"><span>📷 ${esc(haName(id))}</span><select data-g2cam="${esc(id)}">${opts.join('')}</select></label>`;
+    }).join('');
+    $$('[data-g2cam]', box).forEach(sel => sel.onchange = async () => {
+      const streams2 = {}; $$('[data-g2cam]', box).forEach(x => { if (x.value) streams2[x.dataset.g2cam] = x.value; });
+      await haSave({ live: { streams: streams2 } }); cf.live = Object.assign({}, cf.live, { streams: streams2 }); toast('Saved');
+    });
+  };
+  const g2check = async quiet => {
+    const url = $('#g2-url').value.trim();
+    if (!url) { if (!quiet) g2msg('Enter the go2rtc address, e.g. http://192.168.1.4:1984', true); showCams([]); return null; }
+    if (!quiet) g2msg('Checking…');
+    try {
+      const r = await api('GET', '/api/admin/ha/go2rtc?url=' + encodeURIComponent(url));
+      g2msg(`✅ Found go2rtc with ${r.streams.length} stream${r.streams.length === 1 ? '' : 's'}: ${r.streams.join(', ')}`);
+      const missing = camIds.filter(id => !(cf.live && cf.live.streams && cf.live.streams[id]) && !r.streams.includes(id.replace(/^camera\./, '')));
+      if (missing.length) g2msg(`✅ Found go2rtc with ${r.streams.length} streams. Pick a stream for: ${missing.map(haName).join(', ')}`);
+      showCams(r.streams); return r.streams;
+    } catch (e) { g2msg(e.message, true); showCams([]); return null; }
+  };
+  $('#g2-check').onclick = () => g2check(false);
+  $('#g2-save').onclick = async () => {
+    const url = $('#g2-url').value.trim();
+    if (url && !(await g2check(false))) return;
+    await haSave({ live: { url } }); cf.live = Object.assign({}, cf.live, { url }); await reload(); toast(url ? 'Smooth live video is on' : 'Smooth live video is off');
+  };
+  if ((cf.live || {}).url) g2check(true); else showCams([]);
 
   const body = $('#ha-src-body');
   if (cf.source === 'lovelace') {

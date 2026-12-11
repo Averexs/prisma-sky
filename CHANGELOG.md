@@ -4,6 +4,17 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.15.0 — 2026-12-11
+
+### Added
+- **Smooth live video for Frigate cameras.** Through Home Assistant, Frigate cameras only send a couple of snapshots a second, so live view was choppy. A new optional setting under **Admin → Smart Home → Smooth live video** takes the address of go2rtc, which is built into Frigate (for example `http://192.168.1.4:1984`).
+  - With it set, screens that can play video get full, smooth video straight from Frigate. That covers desktop browsers, the Raspberry Pi and newer iPads.
+  - **Check** lists the streams go2rtc offers. You can pick a stream for each camera, such as a smaller sub-stream for a Raspberry Pi 3.
+  - Old iPads keep using Home Assistant's stream.
+
+### Fixed
+- Live view no longer falls behind on slow screens. Some screens can't keep up with the stream, such as a Raspberry Pi 3, where the picture could end up 10 seconds behind. The server now skips frames for them, so they always show the newest picture. Frames are also shrunk to the size of the screen before they're sent.
+
 ## 1.14.0 — 2026-12-11
 
 ### Added
