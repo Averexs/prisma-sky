@@ -42,7 +42,7 @@ export default defineConfig({
             { label: 'Photos & sleep mode', slug: 'guides/photos' },
             { label: 'Smart home', slug: 'guides/smart-home' },
             { label: 'Customize the dashboard', slug: 'guides/customize' },
-            { label: 'Raspberry Pi', slug: 'guides/raspberry-pi' },
+            { label: 'Raspberry Pi touchscreen', slug: 'guides/raspberry-pi' },
           ],
         },
         {

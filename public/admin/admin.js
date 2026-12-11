@@ -21,7 +21,7 @@ async function api(method, url, body) {
   if (!res.ok) throw Object.assign(new Error((data && data.error) || 'Error ' + res.status), { data });
   return data;
 }
-async function reload() { DB = await api('GET', '/api/admin/db'); }
+async function reload() { DB = await api('GET', '/api/admin/db'); if (window.PrismaOSK) window.PrismaOSK.setMode(DB.settings.keyboard || 'auto'); }
 function toast(msg, bad) {
   const t = $('#toast'); t.textContent = msg; t.className = 'on' + (bad ? ' bad' : '');
   clearTimeout(toast.t); toast.t = setTimeout(() => t.className = '', 2600);
@@ -703,7 +703,8 @@ SECTIONS.settings = c => {
     { k: 'defaultCalendarView', l: 'Default calendar view', t: 'select', o: [['day', 'Day (columns per person)'], ['week', 'Week'], ['month', 'Month'], ['schedule', 'List']] },
     { k: 'calendarRefreshMinutes', l: 'Calendar sync interval (minutes)', t: 'number', min: 1, max: 1440 },
     { k: 'parentPin', l: 'Parent PIN', t: 'password', hint: 'Optional, digits only. Required on the tablet to redeem rewards and delete events/messages.' },
-    { k: 'mealSlotsText', l: 'Meal slots (comma separated)', wide: true }
+    { k: 'mealSlotsText', l: 'Meal slots (comma separated)', wide: true },
+    { k: 'keyboard', l: 'On-screen keyboard', t: 'select', o: [['auto', 'Automatic: touchscreens without a keyboard (e.g. a Raspberry Pi)'], ['on', 'Always show'], ['off', 'Never show']], hint: 'iPads and phones use their own keyboard. To change this on one screen only, add ?keyboard=on or ?keyboard=off to its address.' }
   ], []);
   $('[data-k=mealSlotsText]').value = DB.settings.mealSlots.join(', ');
   $('#save').onclick = async () => {
@@ -711,7 +712,7 @@ SECTIONS.settings = c => {
     if (d.parentPin && !/^\d{3,8}$/.test(d.parentPin)) return toast('PIN must be 3–8 digits', true);
     await saveSettings({
       timeFormat: d.timeFormat, weekStart: Number(d.weekStart), defaultCalendarView: d.defaultCalendarView, calendarRefreshMinutes: d.calendarRefreshMinutes || 15,
-      parentPin: d.parentPin, mealSlots: d.mealSlotsText.split(',').map(s => s.trim()).filter(Boolean)
+      parentPin: d.parentPin, mealSlots: d.mealSlotsText.split(',').map(s => s.trim()).filter(Boolean), keyboard: d.keyboard || 'auto'
     });
     render();
   };
@@ -731,7 +732,7 @@ SECTIONS.settings = c => {
   $('#loc-save').onclick = () => saveSettings({ location: readForm($('#loc-form'), loc) }, 'Location saved');
 };
 
-SECTIONS.sleep = c => settingsPage(c, '🌙 Sleep & screensaver', 'The tablet can turn into a photo frame when nobody is using it, and dim itself overnight. (Web apps can’t switch the iPad’s backlight off — see iPad setup for tips.)', [
+SECTIONS.sleep = c => settingsPage(c, '🌙 Sleep & screensaver', 'The dashboard can turn into a photo frame when nobody is using it, and sleep overnight. An iPad can only show a dark screen (web apps can’t switch its backlight off). A Raspberry Pi display can turn the monitor fully off: choose “Turn the screen off” and install the display helper (see prisma-sky.com → Raspberry Pi).', [
   { k: 'screensaver.enabled', l: 'Photo screensaver when idle', t: 'checkbox' },
   { k: 'screensaver.idleMinutes', l: 'Start after (minutes idle)', t: 'number', min: 1 },
   { k: 'screensaver.intervalSeconds', l: 'Seconds per photo', t: 'number', min: 3 },
@@ -739,7 +740,8 @@ SECTIONS.sleep = c => settingsPage(c, '🌙 Sleep & screensaver', 'The tablet ca
   { k: 'screensaver.shuffle', l: 'Shuffle photos', t: 'checkbox' },
   { k: 'sleep.enabled', l: 'Nightly sleep mode', t: 'checkbox' },
   { k: 'sleep.start', l: 'Sleep at', t: 'time' }, { k: 'sleep.end', l: 'Wake at', t: 'time' },
-  { k: 'sleep.mode', l: 'While asleep show', t: 'select', o: [['clock', 'Dim clock'], ['dim', 'Darkened screen with clock'], ['black', 'Black screen'], ['photos', 'Photo slideshow']] }
+  { k: 'sleep.mode', l: 'While asleep show', t: 'select', o: [['clock', 'Dim clock'], ['dim', 'Darkened screen with clock'], ['black', 'Black screen'], ['photos', 'Photo slideshow'], ['off', 'Turn the screen off (Raspberry Pi with the Prisma Sky display helper)']] },
+  { k: 'sleep.wakeMinutes', l: 'After a tap at night, stay awake for (minutes)', t: 'number', min: 1, max: 60, def: 2 }
 ], ['screensaver', 'sleep']);
 
 // ---------------------------------------------------------------- Smart Home (Home Assistant)

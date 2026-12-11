@@ -50,7 +50,7 @@ A self-hosted, Skylight-style family wall calendar and dashboard. It's built to 
 | Recipes | ✅ Import from almost any recipe website by pasting a link (or type one in), import exports from RecipeSage / Tandoor (JSON-LD), photos, tags, favorites, servings scaling, step-by-step view |
 | Lists | ✅ Grocery, to-do, any list; add from the tablet keyboard or the admin |
 | Photo frame / screensaver | ✅ Upload photos, auto-resize for old iPads, idle slideshow with clock & weather |
-| Sleep mode | ✅ Nightly dim clock, black screen or photos; auto dark theme |
+| Sleep mode | ✅ Nightly dim clock, black screen or photos; auto dark theme; on a Raspberry Pi the monitor can switch fully off |
 | Weather | ✅ Current + forecast via Open-Meteo (no API key) |
 | — | ➕ **Smart home**: Home Assistant lights, thermostats, locks, garage doors, blinds, scenes, media, sensors and cameras in a Smart Home tab and a Home screen widget. The layout can come from a Lovelace dashboard |
 | — | ➕ Countdowns, message board, text widget, web embed |
@@ -205,9 +205,21 @@ public/admin/      admin console
 public/icons/      home-screen icons
 ```
 
-## Raspberry Pi boot splash
+## Raspberry Pi touchscreen
 
-Running the dashboard on a Raspberry Pi (Raspberry Pi OS or FullPageOS)? A Prisma Sky boot screen is in [`extras/raspberry-pi-splash`](extras/raspberry-pi-splash). Install it with one command on the Pi:
+Prisma Sky also runs on a touch monitor connected to a Raspberry Pi with [FullPageOS](https://github.com/guysoft/FullPageOS). It scales to the screen (a 1080p monitor shows the iPad layout about 1.4× larger), shows a built-in **on-screen keyboard** when you tap a text box, and can **turn the monitor off at night** and wake it with a touch.
+
+One command on the Pi points FullPageOS at your dashboard and installs the screen-off helper ([`extras/raspberry-pi-kiosk`](extras/raspberry-pi-kiosk)):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Averexs/prisma-sky/main/extras/raspberry-pi-kiosk/install.sh | sudo bash -s -- --url http://192.168.1.20:8080/
+```
+
+Then choose **Admin → Sleep & screensaver → While asleep show → Turn the screen off**. The on-screen keyboard can be set to Automatic, Always or Never under **Admin → Settings**. Full guide: [prisma-sky.com/guides/raspberry-pi](https://prisma-sky.com/guides/raspberry-pi/).
+
+### Boot splash
+
+A Prisma Sky boot screen for Raspberry Pi OS and FullPageOS is in [`extras/raspberry-pi-splash`](extras/raspberry-pi-splash). Install it with one command on the Pi:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Averexs/prisma-sky/main/extras/raspberry-pi-splash/install.sh | sudo bash

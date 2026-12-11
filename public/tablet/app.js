@@ -256,6 +256,7 @@
 
   // ------------------------------------------------------------------ theme & scale
   function applyTheme() {
+    if (window.PrismaOSK) window.PrismaOSK.setMode(settings().keyboard || 'auto');
     var t = settings().theme || {};
     var root = document.documentElement.style;
     var asleep = settings().sleep && inRange(nowHM(), settings().sleep.start, settings().sleep.end);
@@ -300,7 +301,7 @@
       px = 16 * Math.max(0.92, Math.min(1.12, (portrait ? w : h) / 400));
     } else {
       var f = portrait ? Math.min(w / 768, h / 1024) : Math.min(w / 1024, h / 768);
-      f = Math.max(0.6, Math.min(1.8, f));
+      f = Math.max(0.6, Math.min(3.6, f)); // up to 4K monitors
       px = 16 * f * ((S.data && S.data.settings.theme.fontScale) || 1);
     }
     document.documentElement.style.fontSize = px.toFixed(2) + 'px';
@@ -2296,6 +2297,9 @@
     }
   }, false);
   document.addEventListener('focusout', function () { setTimeout(function () { if (S.pendingRender) requestRender(); }, 300); }, false);
+  // Kiosk screens: a long press shouldn't open the browser's menu (text boxes keep theirs).
+  document.addEventListener('contextmenu', function (ev) { if (!isField(ev.target)) ev.preventDefault(); }, false);
+  document.addEventListener('dragstart', function (ev) { if (!isField(ev.target)) ev.preventDefault(); }, false);
   each(['mousedown', 'keydown'], function (t) {
     document.addEventListener(t, function () { S.lastInteract = Date.now(); }, true);
   });
@@ -2334,7 +2338,7 @@
     if (mode === 'photos' && hasPhotos) {
       inner = frame('saver', settings().screensaver.intervalSeconds || 12, false, true);
       if (settings().screensaver.showClock !== false) inner += '<div class="sv-clock"><div class="time js-time-s"></div><div class="date js-date"></div><div class="wx js-wx"></div></div>';
-    } else if (mode === 'black') {
+    } else if (mode === 'black' || mode === 'off') {
       cls = 'black';
     } else if (mode === 'dim') {
       cls = 'dim center'; inner = '<div class="sv-clock"><div class="time js-time-s"></div><div class="date js-date"></div></div>';
@@ -2355,7 +2359,7 @@
     if (S.phone) { if (S.saverMode) hideSaver(); return; }
     var st = settings(), now = Date.now();
     var sleeping = st.sleep && st.sleep.enabled && inRange(nowHM(), st.sleep.start, st.sleep.end);
-    var recentlyWoken = now - S.lastInteract < 2 * 60000;
+    var recentlyWoken = now - S.lastInteract < Math.max(1, (st.sleep && st.sleep.wakeMinutes) || 2) * 60000;
     if (sleeping && !recentlyWoken) { showSaver(st.sleep.mode || 'clock'); return; }
     var idleMs = (st.screensaver.idleMinutes || 10) * 60000;
     if (!sleeping && st.screensaver.enabled && S.data.photos.length && now - S.lastInteract > idleMs && S.page !== 'photos') { showSaver('photos'); return; }

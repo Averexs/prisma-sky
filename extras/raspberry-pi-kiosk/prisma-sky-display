@@ -1,0 +1,52 @@
+#!/bin/bash
+# Prisma Sky display helper for a Raspberry Pi kiosk (FullPageOS or any X11 desktop).
+#
+# Every 20 seconds it asks Prisma Sky whether it's sleep time (Admin → Sleep &
+# screensaver, with "Turn the screen off" chosen). At night it powers the
+# monitor off. A touch wakes it; after a few minutes without a touch it goes
+# off again. In the morning it turns the monitor back on. During the day it
+# stops the screen from blanking on its own.
+#
+# Settings live in /etc/default/prisma-sky-display (PRISMA_SKY_URL=...).
+
+PRISMA_SKY_URL="${PRISMA_SKY_URL%/}"
+INTERVAL="${INTERVAL:-20}"
+export DISPLAY="${DISPLAY:-:0}"
+[ -n "$XAUTHORITY" ] && [ -r "$XAUTHORITY" ] || export XAUTHORITY="$HOME/.Xauthority"
+
+log() { echo "prisma-sky-display: $*"; }
+[ -n "$PRISMA_SKY_URL" ] || { log "PRISMA_SKY_URL is not set (see /etc/default/prisma-sky-display)"; exit 1; }
+
+monitor_off() { xset q 2>/dev/null | grep -q "Monitor is Off"; }
+no_blanking() { xset s off; xset s noblank; xset +dpms; xset dpms 0 0 0; }   # no automatic blanking
+idle_ms() { xprintidle 2>/dev/null || echo 999999999; }
+
+until xset q >/dev/null 2>&1; do log "waiting for the display ($DISPLAY)…"; sleep 5; done
+no_blanking
+log "watching $PRISMA_SKY_URL/api/display"
+
+state=""
+while true; do
+  json=$(curl -fsS --max-time 8 "$PRISMA_SKY_URL/api/display" 2>/dev/null)
+  if [ -n "$json" ]; then
+    off=$(printf '%s' "$json" | grep -o '"screenOff":[a-z]*' | cut -d: -f2)
+    wake=$(printf '%s' "$json" | grep -o '"wakeMinutes":[0-9]*' | cut -d: -f2)
+    wake=${wake:-2}
+    if [ "$off" = "true" ]; then
+      if ! monitor_off && [ "$(idle_ms)" -ge $(( wake * 60000 )) ]; then
+        xset dpms force off && log "screen off (sleep time)"
+        state=off
+      fi
+    else
+      if [ "$state" = "off" ] || monitor_off; then
+        xset dpms force on; no_blanking
+        log "screen on (wake time)"
+      fi
+      state=on
+    fi
+  elif [ "$state" != "unreachable" ]; then
+    log "can't reach Prisma Sky at $PRISMA_SKY_URL — leaving the screen as it is"
+    state=unreachable
+  fi
+  sleep "$INTERVAL"
+done

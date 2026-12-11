@@ -37,7 +37,8 @@ function defaultSettings() {
       font: 'system'           // system | rounded | serif
     },
     location: { name: 'New York, NY', lat: 40.7128, lon: -74.006, units: 'fahrenheit' },
-    sleep: { enabled: true, start: '22:00', end: '06:30', mode: 'clock' }, // clock | black | dim | photos
+    sleep: { enabled: true, start: '22:00', end: '06:30', mode: 'clock', wakeMinutes: 2 }, // clock | black | dim | photos | off (Pi turns the monitor off)
+    keyboard: 'auto', // on-screen keyboard: auto | on | off
     screensaver: { enabled: true, idleMinutes: 10, intervalSeconds: 12, showClock: true, shuffle: true },
     calendarRefreshMinutes: 15,
     parentPin: '',             // optional: required to redeem rewards / delete on tablet

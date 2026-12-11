@@ -826,3 +826,9 @@ body.phone .ha-tile.cam { padding: 0; min-height: 0; }
 .ha-dim.active .ha-dimfill { -webkit-transition: none; transition: none; }
 .ha-dimlab { position: absolute; left: 0; right: 0; top: 1rem; font-weight: 800; font-size: 1.4rem; color: var(--text); z-index: 1; -webkit-transition: color 0.15s; transition: color 0.15s; }
 body.phone .ha-dim { height: 13rem; width: 6.5rem; }
+
+/* on-screen keyboard (Raspberry Pi touchscreens): keep the page above it */
+html.osk-open #app, html.osk-open .modal-bg { bottom: var(--osk-h, 0); }
+/* touch-only kiosk screens: no mouse pointer, no dragging pictures */
+@media (hover: none) and (pointer: coarse) { html, body, * { cursor: none !important; } }
+img { -webkit-user-drag: none; }

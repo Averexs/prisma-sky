@@ -1,49 +1,82 @@
 ---
-title: Raspberry Pi
-description: Run the Prisma Sky server on a Raspberry Pi, use a Pi with a screen as the display, and add a Prisma Sky boot splash.
+title: Raspberry Pi touchscreen
+description: Run Prisma Sky on a touch monitor with a Raspberry Pi and FullPageOS, with an on-screen keyboard and the screen switching off at night.
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
 import { Image } from 'astro:assets';
 import splash from '../../../assets/screenshots/pi-splash.png';
 
-A Raspberry Pi can do two jobs for Prisma Sky: run the **server**, and act as a **display** connected to a TV or touchscreen. One Pi can do both.
+A touch monitor with a Raspberry Pi makes a great family dashboard. It's bigger than an iPad, always plugged in, and the Pi can switch the screen fully off at night.
 
-## Run the server on a Pi
+Prisma Sky scales to the screen automatically, so a 1080p monitor gets the same layout as an iPad, just bigger. When you tap a text box, an **on-screen keyboard** pops up, and the screen can **turn off at night** and wake with a touch.
 
-The Docker image includes builds for `arm64` and `armv7`, so the [normal install](/start/install/) works on a Raspberry Pi 3, 4 or 5 with [Docker installed](https://docs.docker.com/engine/install/debian/). A Pi 4 or 5 with 2 GB of memory or more is comfortable. On a very small Pi, set `BROWSER_IMPORT=0` to save memory. Recipe import then falls back to pasting the text for the few sites that need a real browser.
+## What you need
 
-## Use a Pi as the display
+- A **Raspberry Pi 3, 4 or 5**. A Pi 4 or 5 feels smoother. A Pi 3 works fine for the dashboard, but animations and photo slideshows are slower.
+- A **touch monitor**. Most HDMI + USB touchscreens work without drivers; 15–24" at 1080p is a good size for a kitchen or hallway.
+- **Prisma Sky running somewhere** on your network: on a PC, NAS, or [on the Pi itself](#run-the-server-on-the-pi).
 
-[FullPageOS](https://github.com/guysoft/FullPageOS) is a Raspberry Pi system that boots straight into a full-screen web page, which makes it a good fit for a wall display.
+## Set up the display
 
 <Steps>
 
-1. Flash FullPageOS to an SD card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/), setting up Wi-Fi in the Imager's settings.
-2. Before you put the card in the Pi, open its boot partition on your computer and edit `fullpageos.txt`. Replace the address in it with your dashboard's, for example `http://192.168.1.20:8080/`.
-3. Put the card in the Pi and start it. It opens the dashboard full-screen.
+1. **Install FullPageOS.** [FullPageOS](https://github.com/guysoft/FullPageOS) boots straight into a full-screen browser. Flash it to an SD card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/), and set up Wi-Fi and SSH in the Imager's settings.
+
+2. **Run the Prisma Sky setup** on the Pi (over SSH), with your server's address:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/Averexs/prisma-sky/main/extras/raspberry-pi-kiosk/install.sh | sudo bash -s -- --url http://192.168.1.20:8080/
+   ```
+
+   This points FullPageOS at your dashboard and installs the display helper that switches the screen off at night.
+
+3. **Restart the Pi** with `sudo reboot`. It boots into the dashboard.
+
+4. **Turn the screen off at night** (optional). In the admin console, go to **Sleep & screensaver**, turn on **Nightly sleep mode**, and set **While asleep show** to **Turn the screen off**.
 
 </Steps>
 
-If the server runs on the same Pi, use `http://localhost:8080/`.
+<Aside type="tip" title="Without the command line">
+You can also point FullPageOS at the dashboard by putting its SD card in your computer and editing `fullpageos.txt` on the boot partition: replace the address in it with yours. The screen-off helper needs the setup command, though.
+</Aside>
+
+## The on-screen keyboard
+
+Tap any text box (adding a grocery item, an event, a recipe, or the admin password) and a keyboard slides up from the bottom. It has letters, numbers and symbols, and **return** adds the item or signs in, just like Enter on a real keyboard. **Hide** puts it away.
+
+It turns on by itself on touchscreens that aren't iPads or phones, and steps aside if you plug in a real keyboard and type. You can change this under **Settings → On-screen keyboard**: Automatic, Always or Never. To change it on just one screen, add `?keyboard=on` or `?keyboard=off` to that screen's address, for example `http://192.168.1.20:8080/?keyboard=on`.
+
+## Screen off at night
+
+An iPad can only show a black screen at night, but a Pi can power the monitor off completely. With **Turn the screen off** chosen:
+
+- At bedtime the monitor switches off.
+- A tap turns it back on, and the dashboard stays up for a few minutes (2 by default; change it under **Sleep & screensaver**) before switching off again.
+- In the morning it turns back on by itself.
+- During the day it never blanks on its own.
+
+The helper checks in with Prisma Sky every 20 seconds, so schedule changes take effect right away. To see what it's doing, run `journalctl -u prisma-sky-display -f` on the Pi.
+
+## Run the server on the Pi
+
+The Docker image includes builds for `arm64` and `armv7`, so the [normal install](/start/install/) also works on a Pi. A Pi 4 or 5 can run the server and the display together; then use `--url http://localhost:8080/`. On a Pi 3, run the server on another machine if you can. If you do run it on a small Pi, set `BROWSER_IMPORT=0` to save memory. Recipe import then falls back to pasting the text for the few sites that need a real browser.
+
+## Big screens
+
+Text and controls grow with the screen: a 1080p monitor shows everything about 1.4× larger than an iPad, and a 4K monitor about 2.8×. To make everything bigger or smaller, use **Appearance → Text size**. For a busier home screen, add more rows and columns to the grid under **Home layout**.
 
 ## Boot splash
 
-Replace the boot screen with a Prisma Sky one. It works on FullPageOS and on Raspberry Pi OS (Bookworm and Trixie, desktop or Lite).
+Replace the boot screen with a Prisma Sky one. It works on FullPageOS and on Raspberry Pi OS.
 
 <Image src={splash} alt="The Prisma Sky boot splash: a rainbow rising over the horizon under a starry sky" widths={[800, 1336]} sizes="(max-width: 50rem) 100vw, 50rem" />
-
-On the Pi, run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Averexs/prisma-sky/main/extras/raspberry-pi-splash/install.sh | sudo bash
 ```
 
-Then restart with `sudo reboot`. The script recognizes FullPageOS or Raspberry Pi OS, picks the image that matches your screen (including the official touch displays) and keeps a copy of the original.
+Then restart with `sudo reboot`. The script picks the image that matches your screen and keeps a copy of the original.
 
 - To also hide the rainbow square that flashes at power-on, add `-s -- --no-rainbow` after `sudo bash`.
 - To put the original splash back, add `-s -- --restore` instead.
-
-<Aside type="tip">
-Without the command line: put the FullPageOS SD card in your computer and replace `splash.png` on the boot partition with one of the [splash images](https://github.com/Averexs/prisma-sky/tree/main/extras/raspberry-pi-splash), renamed to `splash.png`.
-</Aside>

@@ -4,6 +4,19 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.12.0 — 2026-12-10
+
+### Added
+- **Raspberry Pi touchscreens.** Prisma Sky now works as well on a touch monitor with a Raspberry Pi (FullPageOS) as on an iPad.
+  - **On-screen keyboard:** tapping a text box on a touchscreen without a keyboard brings up a built-in keyboard with letters, numbers and symbols. It works on the dashboard and in the admin console, including the password box. Return adds the item, saves or signs in, and the page moves up so the text box stays visible. It turns on automatically for touchscreens that aren't iPads or phones and steps aside when a real keyboard is used. Set it to Automatic, Always or Never under Admin → Settings, or per screen with `?keyboard=on` / `?keyboard=off` in the address.
+  - **Turn the screen off at night:** a new sleep option, **Turn the screen off**, works with a small display helper for the Pi. At bedtime it powers the monitor off; a touch wakes it for a few minutes (adjustable); in the morning it turns back on; and during the day the screen never blanks on its own.
+  - **One-command kiosk setup:** `extras/raspberry-pi-kiosk/install.sh` points FullPageOS at your dashboard and installs the display helper.
+- New guide: [Raspberry Pi touchscreen](https://prisma-sky.com/guides/raspberry-pi/).
+
+### Changed
+- Large screens scale properly: 1440p and 4K monitors now grow the layout like a 1080p one (previously the scaling stopped at 1.8×).
+- On touch-only screens, long presses no longer open the browser's menu, pictures can't be dragged around, and the mouse pointer is hidden.
+
 ## 1.11.1 — 2026-12-10
 
 ### Fixed

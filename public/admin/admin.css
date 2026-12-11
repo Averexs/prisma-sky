@@ -291,3 +291,6 @@ details.adv[open] > summary { margin-bottom: 4px; }
 .av.photo { background-size: cover; background-position: center; color: transparent; }
 .av-row { margin-bottom: 14px; }
 .av-prev { display: inline-block; flex-shrink: 0; width: 72px; height: 72px; line-height: 66px; text-align: center; font-size: 36px; border-radius: 50%; border: 3px solid; background-size: cover; background-position: center; }
+
+/* on-screen keyboard (Raspberry Pi touchscreens) */
+html.osk-open .dlg-bg, html.osk-open #login { bottom: var(--osk-h, 0); }

@@ -146,6 +146,17 @@ app.use('/', express.static(path.join(PUBLIC, 'tablet'), {
 
 // ---------- tablet (read) ----------
 app.get('/api/health', (req, res) => res.json({ ok: true, version: VERSION }));
+
+// For the Raspberry Pi display helper (extras/raspberry-pi-kiosk): should the
+// monitor be off right now? Uses the same nightly schedule as the dashboard.
+app.get('/api/display', (req, res) => {
+  const s = db().settings.sleep || {};
+  const now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  const inRange = (a, b) => !!(a && b) && (a <= b ? hm >= a && hm < b : hm >= a || hm < b);
+  const asleep = !!s.enabled && inRange(s.start, s.end);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ asleep, screenOff: asleep && s.mode === 'off', wakeMinutes: Math.max(1, Math.min(60, Number(s.wakeMinutes) || 2)), sleepAt: s.start || null, wakeAt: s.end || null, time: hm });
+});
 app.get('/api/version', (req, res) => res.json({ version: db().version, serverTime: Date.now() }));
 app.get('/api/state', (req, res) => res.json(publicState()));
 
