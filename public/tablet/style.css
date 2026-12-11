@@ -63,18 +63,18 @@ body:not(.loading) #boot { display: none; }
   padding-right: env(safe-area-inset-right);
 }
 #nav {
-  width: 5.6rem; flex-shrink: 0; display: flex; flex-direction: column; align-items: center;
-  padding: 0.9rem 0 0.6rem; overflow: hidden;
+  width: 4.5rem; flex-shrink: 0; display: flex; flex-direction: column; align-items: center;
+  padding: 0.8rem 0 0.5rem; overflow: hidden;
 }
 #nav .nav-btn {
-  width: 4.6rem; padding: 0.55rem 0 0.45rem; margin-bottom: 0.35rem; border-radius: 1.1rem;
+  width: 3.9rem; padding: 0.45rem 0 0.4rem; margin-bottom: 0.3rem; border-radius: 0.95rem;
   text-align: center; color: var(--muted);
 }
-#nav .nav-btn .ni { font-size: 1.65rem; line-height: 1.9rem; display: block; }
-#nav .nav-btn .nl { font-size: 0.72rem; font-weight: 600; display: block; margin-top: 0.1rem; }
+#nav .nav-btn .ni { font-size: 1.45rem; line-height: 1.7rem; display: block; }
+#nav .nav-btn .nl { font-size: 0.64rem; font-weight: 600; display: block; margin-top: 0.1rem; white-space: nowrap; letter-spacing: -0.01em; }
 #nav .nav-btn.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 #nav .nav-spacer { flex: 1; }
-#nav .nav-clock { font-size: 0.95rem; font-weight: 700; text-align: center; padding-bottom: 0.3rem; }
+#nav .nav-clock { font-size: 0.85rem; font-weight: 700; text-align: center; padding-bottom: 0.3rem; }
 #main { flex: 1; position: relative; overflow: hidden; }
 
 body.portrait #app { flex-direction: column-reverse; padding-bottom: env(safe-area-inset-bottom); }
@@ -714,7 +714,7 @@ body.phone .rc-actions .btn { flex: 1; margin: 0 0.25rem; padding: 0.7rem 0.3rem
 
 /* ⚙️ Settings button in the side menu */
 #nav .nav-settings { opacity: 0.7; }
-#nav .nav-settings .ni { font-size: 1.35rem; }
+#nav .nav-settings .ni { font-size: 1.2rem; }
 body.portrait:not(.phone) #nav .nav-settings { flex: 0 0 auto; padding-left: 0.6rem; padding-right: 0.6rem; }
 
 /* import from another app */
