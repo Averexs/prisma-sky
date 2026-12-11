@@ -2188,9 +2188,12 @@
     }
     return null;
   }
+  // Backdrops and full-screen layers are tappable too, but dimming them would fade
+  // everything on top of them (a sheet's dimmer, sliders…), so they get no feedback.
+  var NO_PRESS = { 'modal-bg': 1, 'saver-wake': 1 };
   function press(el) {
     unpress();
-    if (!el) return;
+    if (!el || NO_PRESS[el.getAttribute('data-a')]) return;
     pressedEl = el;
     el.className += ' pressed';
   }

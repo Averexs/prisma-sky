@@ -4,6 +4,11 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.15.2 — 2026-12-11
+
+### Fixed
+- The dimmer panel (and other pop-up panels) briefly faded when you touched something in them that isn't a button. For example, starting to drag a light's dimmer made the whole panel see-through for a moment. Touching the dark backdrop or anything on top of it no longer fades the panel, and buttons still dim while pressed.
+
 ## 1.15.1 — 2026-12-11
 
 ### Fixed
