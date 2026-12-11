@@ -5,6 +5,7 @@ import Default from '@astrojs/starlight/components/Footer.astro';
 ---
 
 <Default><slot /></Default>
+<p class="ps-license">Prisma Sky is free and open source under the <a href="https://github.com/Averexs/prisma-sky/blob/main/LICENSE">MIT License</a>.</p>
 
 <div class="lb" id="lb" hidden role="dialog" aria-modal="true" aria-label="Screenshot viewer">
   <button class="lb-btn lb-close" type="button" aria-label="Close (Esc)">✕</button>
@@ -112,6 +113,8 @@ import Default from '@astrojs/starlight/components/Footer.astro';
 </script>
 
 <style is:global>
+  .ps-license { margin-top: 2rem; font-size: 0.85rem; color: var(--sl-color-gray-3); text-align: center; }
+  .ps-license a { color: inherit; }
   .lb-zoom { cursor: zoom-in; transition: transform 0.2s ease, box-shadow 0.2s ease; }
   .lb-zoom:hover { transform: translateY(-3px); }
   .lb-zoom:focus-visible { outline: 3px solid var(--sl-color-accent); outline-offset: 3px; }

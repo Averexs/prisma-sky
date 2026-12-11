@@ -5,6 +5,7 @@
 <p align="center">
   <a href="https://github.com/Averexs/prisma-sky/releases/latest"><img src="https://img.shields.io/github/v/release/Averexs/prisma-sky?label=version&color=5b7cfa" alt="Latest version"></a>
   <a href="https://github.com/Averexs/prisma-sky/actions/workflows/docker.yml"><img src="https://github.com/Averexs/prisma-sky/actions/workflows/docker.yml/badge.svg" alt="Docker image build"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Averexs/prisma-sky?color=58cc80" alt="MIT License"></a>
 </p>
 
 **🌈 [prisma-sky.com](https://prisma-sky.com)** — guides, screenshots and the full documentation.
@@ -224,6 +225,10 @@ A Prisma Sky boot screen for Raspberry Pi OS and FullPageOS is in [`extras/raspb
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Averexs/prisma-sky/main/extras/raspberry-pi-splash/install.sh | sudo bash
 ```
+
+## License
+
+Prisma Sky is free and open source under the [MIT License](LICENSE).
 
 ## Credits
 
