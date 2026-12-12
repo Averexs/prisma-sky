@@ -36,7 +36,7 @@
                       Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6B7C2E8A-4F1D-4C3B-9E2A-7D5F1A0C9B31}_is1" />
     </Property>
     <Launch Condition="Installed OR NOT INNOPRISMA"
-            Message="An earlier test version of Prisma Sky (installed with PrismaSkySetup.exe) is on this PC. Uninstall it first in Settings → Apps → Prisma Sky, and choose No when it asks to delete your data. Then run this installer again." />
+            Message="An earlier test version of Prisma Sky (installed with PrismaSkySetup.exe) is on this PC. Uninstall it first in Settings > Apps > Prisma Sky, and choose No when it asks to delete your data. Then run this installer again." />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Prisma Sky">
