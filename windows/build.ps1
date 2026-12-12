@@ -50,6 +50,6 @@ wix extension add -g "WixToolset.Util.wixext/$wixVersion" | Out-Null
 New-Item -ItemType Directory -Force dist | Out-Null
 $out = "dist\PrismaSkySetup.msi"
 wix build windows\prisma-sky.wxs -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext `
-  -d "Version=$Version" -bindpath windows -bindpath app=build\app -bindpath node=build\node -bindpath build=build -o $out
+  -d "Version=$Version" -bindpath "$root\windows" -bindpath "app=$root\build\app" -bindpath "node=$root\build\node" -bindpath "build=$root\build" -o $out
 if ($LASTEXITCODE -ne 0) { throw 'WiX build failed' }
 Get-Item $out | Format-List Name, Length

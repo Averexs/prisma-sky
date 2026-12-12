@@ -13,7 +13,8 @@
   Silent install:  msiexec /i PrismaSkySetup.msi /qn
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
-     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
 
   <Package Name="Prisma Sky" Manufacturer="Averexs" Version="$(var.Version)"
            UpgradeCode="5B1C7C55-0C0F-4E7B-9C1D-2B6A4E8F3A10" Scope="perMachine" Compressed="yes" InstallerVersion="500">
@@ -27,7 +28,6 @@
     <Property Id="ARPPRODUCTICON" Value="PrismaIcon" />
     <Property Id="ARPURLINFOABOUT" Value="https://prisma-sky.com" />
     <Property Id="ARPHELPLINK" Value="https://github.com/Averexs/prisma-sky/issues" />
-    <Property Id="ARPNOMODIFY" Value="1" />
 
     <!-- The earlier preview used a setup .exe (Inno Setup); it has to be uninstalled first.
          Its uninstaller keeps your data. -->
@@ -67,12 +67,8 @@
         <ServiceInstall Id="PrismaSkyService" Name="PrismaSky" DisplayName="Prisma Sky"
                         Description="Prisma Sky family dashboard server" Type="ownProcess" Start="auto"
                         ErrorControl="normal" Account="LocalSystem" Vital="yes">
-          <ServiceConfig OnInstall="yes" OnReinstall="yes" DelayedAutoStart="no" FailureActionsWhen="failedToStopOrReturnedError" />
-          <ServiceConfigFailureActions OnInstall="yes" OnReinstall="yes" ResetPeriod="86400">
-            <Failure Action="restartService" Delay="5000" />
-            <Failure Action="restartService" Delay="10000" />
-            <Failure Action="restartService" Delay="30000" />
-          </ServiceConfigFailureActions>
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart"
+                              RestartServiceDelayInSeconds="5" ResetPeriodInDays="1" />
         </ServiceInstall>
         <ServiceControl Id="PrismaSkyServiceControl" Name="PrismaSky" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
       </Component>
@@ -114,7 +110,6 @@
     <!-- Finish page: open the admin console -->
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open the Prisma Sky admin console" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
-    <Property Id="WixShellExecTarget" Value="[DATAROOT]Prisma Sky admin.url" />
     <CustomAction Id="OpenAdmin" BinaryRef="Wix4UtilCA_X64" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
 
     <WixVariable Id="WixUILicenseRtf" Value="license.rtf" />
@@ -122,7 +117,9 @@
     <WixVariable Id="WixUIDialogBmp" Value="dialog.bmp" />
     <UI>
       <ui:WixUI Id="WixUI_Minimal" />
-      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="OpenAdmin"
+      <Publish Dialog="ExitDialog" Control="Finish" Property="WixShellExecTarget" Value="[DATAROOT]Prisma Sky admin.url" Order="1"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="OpenAdmin" Order="2"
                Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
     </UI>
   </Package>
