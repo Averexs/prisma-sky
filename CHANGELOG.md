@@ -4,6 +4,14 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.16.2 — 2026-12-11
+
+### Fixed
+- **Sleep now follows the server's time zone.** Each screen used to decide when to sleep by its own clock. A screen set to a different time zone, such as a Raspberry Pi left on UTC, missed its sleep time. Screens now follow the server's clock (the `TZ` in docker-compose). The same goes for the automatic dark mode. If the server has no `TZ`, screens keep using their own clock as before.
+- **Admin → Sleep & screensaver shows the clock that decides sleep.** It shows the server's time and time zone, and whether the dashboard is asleep or when it will sleep. It warns if the server has no time zone, or if the server's time doesn't match your computer's.
+- The Raspberry Pi kiosk installer sets the Pi's time zone to match the server's.
+- The dashboard started a new camera-refresh timer every 8 seconds without stopping the old ones. After a day it was running thousands of them, which slowed down weaker screens like a Raspberry Pi 3. It now runs one timer.
+
 ## 1.16.1 — 2026-12-11
 
 ### Fixed

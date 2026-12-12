@@ -149,6 +149,13 @@ CUNITEOF
   fi
 fi
 
+# 5. Use the same time zone as the Prisma Sky server (FullPageOS often starts on UTC)
+STZ=$(curl -fsS --max-time 8 "$SERVER/api/display" 2>/dev/null | sed -n 's/.*"tz":"\([^"]*\)".*/\1/p')
+if [ -n "$STZ" ] && command -v timedatectl >/dev/null 2>&1 && [ -e "/usr/share/zoneinfo/$STZ" ]; then
+  CUR=$(timedatectl show -p Timezone --value 2>/dev/null)
+  if [ "$CUR" != "$STZ" ]; then timedatectl set-timezone "$STZ" && say "Time zone set to $STZ (was ${CUR:-unknown}), the same as the server."; fi
+fi
+
 if curl -fsS --max-time 8 "$SERVER/api/display" >/dev/null 2>&1; then
   say "Connected to Prisma Sky at $SERVER."
 else

@@ -149,15 +149,26 @@ app.get('/api/health', (req, res) => res.json({ ok: true, version: VERSION }));
 
 // For the Raspberry Pi display helper (extras/raspberry-pi-kiosk): should the
 // monitor be off right now? Uses the same nightly schedule as the dashboard.
-app.get('/api/display', (req, res) => {
+// The household clock: the server's time zone (TZ in docker-compose). Screens
+// follow it for sleep, so a screen whose own clock is set to another time zone
+// (a Raspberry Pi left on UTC, say) still sleeps on time.
+const SERVER_TZ = process.env.TZ || '';
+function sleepNow() {
   const s = db().settings.sleep || {};
   const now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   const inRange = (a, b) => !!(a && b) && (a <= b ? hm >= a && hm < b : hm >= a || hm < b);
-  const asleep = !!s.enabled && inRange(s.start, s.end);
+  return { s, hm, asleep: !!s.enabled && inRange(s.start, s.end) };
+}
+app.get('/api/display', (req, res) => {
+  const { s, hm, asleep } = sleepNow();
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ asleep, screenOff: asleep && s.mode === 'off', wakeMinutes: Math.max(1, Math.min(60, Number(s.wakeMinutes) || 2)), sleepAt: s.start || null, wakeAt: s.end || null, time: hm });
+  res.json({ asleep, screenOff: asleep && s.mode === 'off', wakeMinutes: Math.max(1, Math.min(60, Number(s.wakeMinutes) || 2)), sleepAt: s.start || null, wakeAt: s.end || null, time: hm, tz: SERVER_TZ });
 });
-app.get('/api/version', (req, res) => res.json({ version: db().version, serverTime: Date.now() }));
+app.get('/api/version', (req, res) => {
+  const { hm, asleep } = sleepNow();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ version: db().version, serverTime: Date.now(), clock: { tz: SERVER_TZ, time: hm, asleep, offset: -new Date().getTimezoneOffset() } });
+});
 app.get('/api/state', (req, res) => res.json(publicState()));
 
 app.get('/api/events', async (req, res) => {

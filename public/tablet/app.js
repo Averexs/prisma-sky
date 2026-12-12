@@ -95,6 +95,8 @@
     return start <= end ? (hm >= start && hm < end) : (hm >= start || hm < end);
   }
   function nowHM() { var d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  // The household's time of day: the server's clock (docker-compose TZ) when it has one.
+  function homeHM() { var sc = S.srvClock; return sc && sc.tz && sc.time ? sc.time : nowHM(); }
 
   // ------------------------------------------------------------------ network
   function req(method, url, body, cb) {
@@ -259,7 +261,7 @@
     if (window.PrismaOSK) window.PrismaOSK.setMode(settings().keyboard || 'auto');
     var t = settings().theme || {};
     var root = document.documentElement.style;
-    var asleep = settings().sleep && inRange(nowHM(), settings().sleep.start, settings().sleep.end);
+    var asleep = settings().sleep && inRange(homeHM(), settings().sleep.start, settings().sleep.end);
     var dark = t.mode === 'dark' || (t.mode === 'auto' && asleep);
     document.body.className = document.body.className.replace(/\bdark\b/g, '') + (dark ? ' dark' : '');
     root.setProperty('--accent', t.accent || '#5b7cfa');
@@ -2470,7 +2472,10 @@
     if (!S.data) return;
     if (S.phone) { if (S.saverMode) hideSaver(); return; }
     var st = settings(), now = Date.now();
-    var sleeping = st.sleep && st.sleep.enabled && inRange(nowHM(), st.sleep.start, st.sleep.end);
+    // When the server knows the household's time zone, it decides (its clock is the
+    // one in docker-compose's TZ); otherwise go by this screen's own clock.
+    var sc = S.srvClock;
+    var sleeping = sc && sc.tz ? !!sc.asleep : !!(st.sleep && st.sleep.enabled && inRange(nowHM(), st.sleep.start, st.sleep.end));
     var recentlyWoken = now - S.lastInteract < Math.max(1, (st.sleep && st.sleep.wakeMinutes) || 2) * 60000;
     if (sleeping && !recentlyWoken) { showSaver(st.sleep.mode || 'clock'); return; }
     var idleMs = (st.screensaver.idleMinutes || 10) * 60000;
@@ -2511,6 +2516,7 @@
     if (d.getHours() === 3 && d.getMinutes() === 30 && Date.now() - S.bootAt > 3 * 3600000) location.reload();
   }, 1000);
 
+  setInterval(function () { if (haVisible()) haCams(false); }, 10000);
   function poll() {
     req('GET', '/api/version', null, function (err, d) {
       if (err) {
@@ -2522,11 +2528,13 @@
       } else {
         if (S.fails && $('offline')) $('offline').parentNode.removeChild($('offline'));
         S.fails = 0;
+        var hadClock = S.srvClock;
+        S.srvClock = d.clock || null;
+        if (S.srvClock && (!hadClock || hadClock.asleep !== S.srvClock.asleep)) checkSaver();
         if (d.version !== S.version) refreshState();
       }
       setTimeout(poll, 8000);
       setTimeout(haPoll, 500);
-      setInterval(function () { if (haVisible()) haCams(false); }, 10000);
     });
   }
 

@@ -732,7 +732,27 @@ SECTIONS.settings = c => {
   $('#loc-save').onclick = () => saveSettings({ location: readForm($('#loc-form'), loc) }, 'Location saved');
 };
 
-SECTIONS.sleep = c => settingsPage(c, '🌙 Sleep & screensaver', 'The dashboard can turn into a photo frame when nobody is using it, and sleep overnight. An iPad can only show a dark screen (web apps can’t switch its backlight off). A Raspberry Pi display can turn the monitor fully off: choose “Turn the screen off” and install the display helper (see prisma-sky.com → Raspberry Pi).', [
+SECTIONS.sleep = c => { sleepPage(c); sleepClock(c); };
+// Shows the clock that decides sleep (the server's) next to this computer's, so a
+// wrong time zone is easy to spot.
+async function sleepClock(c) {
+  let v; try { v = await api('GET', '/api/version'); } catch (e) { return; }
+  const k = v.clock || {}, mine = new Date(), pad = n => String(n).padStart(2, '0');
+  const myHM = pad(mine.getHours()) + ':' + pad(mine.getMinutes());
+  const myTZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } })();
+  const fmt = hm => { if (!hm) return ''; const [h, m] = hm.split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  const mins = hm => { const [h, m] = (hm || '0:0').split(':').map(Number); return h * 60 + m; };
+  const off = Math.abs(mins(k.time) - mins(myHM)) % 1440;
+  const mismatch = Math.min(off, 1440 - off) > 2;
+  const sl = DB.settings.sleep || {};
+  let msg;
+  if (!k.tz) msg = `<div class="warn">⚠️ The server doesn’t know your time zone, so it’s using UTC (it thinks it’s <b>${esc(fmt(k.time))}</b>). Add <code>- TZ=${esc(myTZ || 'America/New_York')}</code> under <code>environment:</code> in Prisma Sky’s docker-compose file and restart it. Until then, each screen sleeps by its own clock.</div>`;
+  else if (mismatch) msg = `<div class="warn">⚠️ The server’s time zone is <b>${esc(k.tz)}</b> (it’s <b>${esc(fmt(k.time))}</b> there), but this computer says <b>${esc(fmt(myHM))}</b>${myTZ ? ' (' + esc(myTZ) + ')' : ''}. Screens follow the server, so if that’s the wrong time zone, change <code>TZ</code> in Prisma Sky’s docker-compose file and restart it.</div>`;
+  else msg = `<p class="hint" style="margin:0">🕒 Screens follow the server’s clock: it’s <b>${esc(fmt(k.time))}</b> (${esc(k.tz)}). ${!sl.enabled ? 'Nightly sleep is off.' : k.asleep ? `The dashboard is asleep now, until ${esc(fmt(sl.end))}.` : `The dashboard goes to sleep at ${esc(fmt(sl.start))}.`} After a tap, a screen stays awake for ${Number(sl.wakeMinutes) || 2} minute${(Number(sl.wakeMinutes) || 2) === 1 ? '' : 's'} before it goes back to sleep.</p>`;
+  const box = document.createElement('div'); box.className = 'panel'; box.innerHTML = msg;
+  const lead = $('.lead', c); if (lead) lead.after(box);
+}
+const sleepPage = c => settingsPage(c, '🌙 Sleep & screensaver', 'The dashboard can turn into a photo frame when nobody is using it, and sleep overnight. An iPad can only show a dark screen (web apps can’t switch its backlight off). A Raspberry Pi display can turn the monitor fully off: choose “Turn the screen off” and install the display helper (see prisma-sky.com → Raspberry Pi).', [
   { k: 'screensaver.enabled', l: 'Photo screensaver when idle', t: 'checkbox' },
   { k: 'screensaver.idleMinutes', l: 'Start after (minutes idle)', t: 'number', min: 1 },
   { k: 'screensaver.intervalSeconds', l: 'Seconds per photo', t: 'number', min: 3 },
