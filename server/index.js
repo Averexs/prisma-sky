@@ -16,8 +16,11 @@ try { sharp = require('sharp'); } catch (e) { console.warn('[photos] sharp not a
 store.load();
 if (recipes.migrate(store.get())) store.saveNow();
 
-const PORT = parseInt(process.env.PORT || '8080', 10);
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+// Windows install: port, admin password and keep-awake come from the admin console (server/windows.js)
+const win = process.env.PRISMA_PLATFORM === 'windows' ? require('./windows') : null;
+const winCfg = win ? win.load() : {};
+let PORT = parseInt(process.env.PORT || winCfg.port || '8080', 10);
+let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || winCfg.password || '';
 const PUBLIC = path.join(__dirname, '..', 'public');
 const VERSION = require('../package.json').version;
 
@@ -667,11 +670,51 @@ async function checkRelease() {
     const r = await fetch('https://api.github.com/repos/Averexs/prisma-sky/releases/latest', { headers: { 'User-Agent': 'prisma-sky/' + PKG_VERSION, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10000) });
     if (!r.ok) return;
     const j = await r.json();
-    const asset = (j.assets || []).find(a => /^PrismaSkySetup.*\.exe$/i.test(a.name));
+    const asset = (j.assets || []).find(a => /^PrismaSky.*\.msi$/i.test(a.name));
     latestRelease = { version: String(j.tag_name || '').replace(/^v/, ''), url: asset ? asset.browser_download_url : j.html_url, notes: j.html_url };
   } catch (e) {}
 }
 if (PLATFORM === 'windows') { setTimeout(checkRelease, 20 * 1000).unref(); setInterval(checkRelease, 12 * 3600 * 1000).unref(); }
+// Windows settings: port, admin password, keep the PC awake. Changes apply at once, no restart.
+app.get('/api/admin/windows', (req, res) => {
+  if (!win) return res.status(404).json({ error: 'Only for the Windows install' });
+  res.json({ port: PORT, passwordSet: !!ADMIN_PASSWORD, passwordFromEnv: !!process.env.ADMIN_PASSWORD, portFromEnv: !!process.env.PORT, keepAwake: !!winCfg.keepAwake, iniPath: win.INI });
+});
+app.put('/api/admin/windows', async (req, res) => {
+  if (!win) return res.status(404).json({ error: 'Only for the Windows install' });
+  const b = req.body || {};
+  const next = Object.assign({ port: PORT, password: winCfg.password || '', keepAwake: !!winCfg.keepAwake }, {});
+  if (b.password !== undefined) {
+    const pw = String(b.password);
+    if (/[\r\n]/.test(pw) || pw.length > 200) return bad(res, 'That password can’t be used');
+    next.password = pw;
+  }
+  if (b.keepAwake !== undefined) next.keepAwake = !!b.keepAwake;
+  let newPort = PORT;
+  if (b.port !== undefined) {
+    newPort = parseInt(b.port, 10);
+    if (!(newPort > 0 && newPort < 65536)) return bad(res, 'Enter a port between 1 and 65535');
+    if (process.env.PORT && newPort !== PORT) return bad(res, 'The port is set by the PORT environment variable');
+  }
+  // open the new port before letting go of the old one, so a busy port can't leave Prisma Sky unreachable
+  if (newPort !== PORT) {
+    const ok = await new Promise(resolve => {
+      const srv = app.listen(newPort, () => resolve(srv));
+      srv.on('error', () => resolve(null));
+    });
+    if (!ok) return bad(res, 'Port ' + newPort + ' is already used by another program on this PC');
+    const old = httpServer;
+    httpServer = ok; PORT = newPort;
+    setTimeout(() => { try { old.close(); if (old.closeAllConnections) old.closeAllConnections(); } catch (e) {} }, 1500);
+  }
+  next.port = PORT;
+  if (b.keepAwake !== undefined && !!b.keepAwake !== !!winCfg.keepAwake) await win.keepAwake(next.keepAwake);
+  Object.assign(winCfg, next);
+  if (!process.env.ADMIN_PASSWORD) ADMIN_PASSWORD = winCfg.password || '';
+  try { win.save(winCfg); } catch (e) { return bad(res, 'Couldn’t save the settings: ' + e.message, 500); }
+  await win.apply(PORT);
+  res.json({ ok: true, port: PORT, passwordSet: !!ADMIN_PASSWORD, keepAwake: winCfg.keepAwake });
+});
 app.get('/api/admin/about', (req, res) => {
   const os = require('os');
   const ips = [];
@@ -890,11 +933,27 @@ setInterval(() => {
 }, 24 * 3600 * 1000);
 
 ha.start();
-app.listen(PORT, () => {
-  console.log('Prisma Sky v' + VERSION + ' running on http://0.0.0.0:' + PORT);
-  console.log('  Dashboard:  http://<server-ip>:' + PORT + '/');
-  console.log('  Admin:      http://<server-ip>:' + PORT + '/admin');
-  if (!ADMIN_PASSWORD) console.log('  ⚠  ADMIN_PASSWORD is not set — the admin console is open to anyone on your network.');
-});
+let httpServer = null;
+function startListening(port, triesLeft) {
+  const srv = app.listen(port, () => {
+    httpServer = srv;
+    if (port !== PORT) {
+      // Windows: the usual port was taken (Docker on the same PC, say), so remember the one that worked
+      console.log('  Port ' + PORT + ' is in use, so Prisma Sky is using ' + port + ' instead.');
+      PORT = port; winCfg.port = port; try { win.save(winCfg); } catch (e) {}
+    }
+    console.log('Prisma Sky v' + VERSION + ' running on http://0.0.0.0:' + PORT);
+    console.log('  Dashboard:  http://<server-ip>:' + PORT + '/');
+    console.log('  Admin:      http://<server-ip>:' + PORT + '/admin');
+    if (!ADMIN_PASSWORD) console.log('  ⚠  ' + (win ? 'No admin password is set' : 'ADMIN_PASSWORD is not set') + ' — the admin console is open to anyone on your network.');
+    if (win) win.apply(PORT);
+  });
+  srv.on('error', e => {
+    if (e.code === 'EADDRINUSE' && win && triesLeft > 0) return startListening(port + 1, triesLeft - 1);
+    console.error('Couldn’t start on port ' + port + ': ' + e.message);
+    process.exit(1);
+  });
+}
+startListening(PORT, 20);
 
 

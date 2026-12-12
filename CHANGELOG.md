@@ -7,15 +7,18 @@ Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:
 ## 1.17.0 — 2026-12-12
 
 ### Added
-- **Windows installer.** Download `PrismaSkySetup.exe` from the release to run the Prisma Sky server on a Windows 10 or 11 PC, without Docker.
+- **Windows installer.** Download `PrismaSkySetup.msi` from the release to run the Prisma Sky server on a Windows 10 or 11 PC, without Docker.
   - It comes with everything it needs and runs Prisma Sky as a Windows service that starts with the PC.
-  - It opens the firewall for your home network only, and adds Start menu shortcuts.
-  - It can stop the PC from sleeping while plugged in.
-  - It asks for the port and an optional admin password.
-  - Data lives in `C:\ProgramData\Prisma Sky` and is kept through updates. Uninstalling asks before deleting it.
-  - On a Windows install, the admin console shows the address to open on tablets, and an **Update** button when a newer installer is out.
-  - It uses the PC's own time zone, and Microsoft Edge for recipe sites that need a browser.
-  - The Docker image is unchanged.
+  - It adds Start menu shortcuts.
+  - Data lives in `C:\ProgramData\Prisma Sky` and is never removed by updates or uninstalls.
+- **🪟 Windows settings in the admin console** (Windows installs only). Change these straight away, with no reinstall or restart:
+  - the admin password;
+  - keeping the PC awake while plugged in;
+  - the port.
+- The firewall rule (home network only) and the Start menu links follow the port. If port 8080 is taken, Prisma Sky uses the next free one.
+- On a Windows install, the admin console also shows the address to open on tablets, and an **Update** button when a newer version is out.
+- Windows installs use the PC's own time zone, and Microsoft Edge for recipe sites that need a browser.
+- The Docker image is unchanged.
 
 ## 1.16.4 — 2026-12-11
 

@@ -119,7 +119,7 @@ Requires Node 18+.
 
 ### Windows (no Docker)
 
-On a Windows 10 or 11 PC that stays on, you can download **[PrismaSkySetup.exe](https://github.com/Averexs/prisma-sky/releases/latest/download/PrismaSkySetup.exe)** and run it. It installs Prisma Sky as a background service, with nothing else needed. Windows may show "Windows protected your PC" because the installer isn't code-signed yet. Click **More info → Run anyway**. See [Install on Windows](https://prisma-sky.com/start/install-windows/) and [`windows/`](windows/README.md).
+On a Windows 10 or 11 PC that stays on, you can download **[PrismaSkySetup.msi](https://github.com/Averexs/prisma-sky/releases/latest/download/PrismaSkySetup.msi)** and run it. It installs Prisma Sky as a background service, with nothing else needed. Windows may show "Windows protected your PC" because the installer isn't code-signed yet. Click **More info → Run anyway**. See [Install on Windows](https://prisma-sky.com/start/install-windows/) and [`windows/`](windows/README.md).
 
 ## Setting up the iPad
 

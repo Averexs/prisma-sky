@@ -1,10 +1,11 @@
-# Windows installer: builds windows\PrismaSkySetup.exe, then installs it on a
-# Windows machine to check that the service starts, survives an update and
-# uninstalls cleanly. On main, the installer is attached to the version's
-# GitHub Release (created by docker.yml) as PrismaSkySetup.exe.
+# Windows installer: builds PrismaSkySetup.msi, then installs it on a Windows machine
+# to check the service starts, the Windows settings work, an update keeps your data
+# and uninstalling cleans up. On main the MSI is attached to the version's GitHub
+# Release (created by docker.yml); on the windows-installer branch it's published
+# as the "windows-preview" pre-release, for testing.
 #
-# Everything for Windows lives in windows/ and this file: delete both (and the
-# PRISMA_PLATFORM bits in server/) to go back to Docker only.
+# Everything for Windows lives in windows/, server/windows.js and this file. See
+# windows/README.md to go back to Docker only.
 name: Windows installer
 
 on:
@@ -27,72 +28,128 @@ concurrency:
 jobs:
   installer:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Build the installer
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build the MSI
         shell: pwsh
         run: ./windows/build.ps1
 
-      - name: Install it (silently) and check the server starts
+      - name: The old .exe test version blocks the MSI until it's uninstalled
         shell: pwsh
         run: |
-          Start-Process dist\PrismaSkySetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=install.log' -Wait
+          # rebuild the earlier Inno Setup preview from git history and install it
+          git restore --source 86b6929 -- windows/prisma-sky.iss windows/wizard-side.bmp windows/wizard-small.bmp
+          choco install innosetup -y --no-progress | Out-Null
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q /DAppVersion=1.17.0 windows\prisma-sky.iss
+          Start-Process dist\PrismaSkySetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          $p = Start-Process msiexec -ArgumentList '/i','dist\PrismaSkySetup.msi','/qn','/l*v','blocked.log' -Wait -PassThru
+          if ($p.ExitCode -eq 0) { throw 'The MSI installed over the old .exe version' }
+          if (-not (Select-String -Path blocked.log -Pattern 'earlier test version' -Quiet)) { throw 'No explanation shown' }
+          "blocked as expected (exit $($p.ExitCode))"
+          Start-Process "C:\Program Files\Prisma Sky\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          for ($i = 0; $i -lt 30 -and (Get-Service PrismaSky -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+          Remove-Item dist\PrismaSkySetup.exe, windows\prisma-sky.iss, windows\wizard-*.bmp
+          git status --short
+
+      - name: Install the MSI and check the server starts
+        shell: pwsh
+        run: |
+          $p = Start-Process msiexec -ArgumentList '/i','dist\PrismaSkySetup.msi','/qn','/l*v','install.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "msiexec failed with $($p.ExitCode)" }
           $ok = $false
           for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
             try { $v = Invoke-RestMethod http://localhost:8080/api/version -TimeoutSec 2; $ok = $true } catch { Start-Sleep 1 }
           }
           if (-not $ok) { throw 'The server did not answer on port 8080' }
-          $v | ConvertTo-Json -Depth 4
-          if ($v.clock.platform -ne 'windows') { throw 'Not running as the Windows install' }
-          if (-not $v.clock.tz) { throw 'The Windows time zone was not picked up' }
+          if ($v.clock.platform -ne 'windows' -or -not $v.clock.tz) { throw 'Not running as the Windows install' }
           if ((Get-Service PrismaSky).Status -ne 'Running') { throw 'The service is not running' }
-          if (-not (Test-Path "$env:ProgramData\Prisma Sky\data\db.json")) { throw 'No data was written to ProgramData' }
-          $about = Invoke-RestMethod http://localhost:8080/api/admin/about
-          $about | ConvertTo-Json
-          Invoke-WebRequest http://localhost:8080/ -UseBasicParsing | Select-Object StatusCode
-          Invoke-WebRequest http://localhost:8080/admin/ -UseBasicParsing | Select-Object StatusCode
+          if (-not (Test-Path "$env:ProgramData\Prisma Sky\data\db.json")) { throw 'No data in ProgramData' }
+          Start-Sleep 3
           if (-not (Get-NetFirewallRule -DisplayName 'Prisma Sky' -ErrorAction SilentlyContinue)) { throw 'No firewall rule' }
+          if (-not (Select-String "$env:ProgramData\Prisma Sky\Prisma Sky admin.url" -Pattern 'localhost:8080/admin' -Quiet)) { throw 'No admin link' }
+          if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Prisma Sky admin.lnk")) { throw 'No Start menu shortcut' }
+          Invoke-WebRequest http://localhost:8080/admin/ -UseBasicParsing | Select-Object StatusCode
+          (Invoke-RestMethod http://localhost:8080/api/admin/about) | ConvertTo-Json
 
-      - name: Check photos work (sharp on Windows)
+      - name: Photos work (sharp on Windows)
         shell: pwsh
         run: |
-          # a family member photo goes through sharp (crop + resize)
           $db = Invoke-RestMethod http://localhost:8080/api/admin/db
           $id = $db.members[0].id
-          & "C:\Program Files\Prisma Sky\node\node.exe" -e "const s=require('C:/Program Files/Prisma Sky/app/node_modules/sharp'); s({create:{width:600,height:400,channels:3,background:'#5b7cfa'}}).png().toFile('test.png').then(()=>console.log('made test.png'))"
-          curl.exe -s -f -F "photo=@test.png;type=image/png" "http://localhost:8080/api/admin/members/$id/photo"
+          & "C:\Program Files\Prisma Sky\node\node.exe" -e "require('C:/Program Files/Prisma Sky/app/node_modules/sharp')({create:{width:600,height:400,channels:3,background:'#5b7cfa'}}).png().toFile('test.png').then(()=>console.log('made test.png'))"
+          curl.exe -s -f -F "photo=@test.png;type=image/png" "http://localhost:8080/api/admin/members/$id/photo" | Out-Null
           if ($LASTEXITCODE -ne 0) { throw 'Photo upload failed' }
-          $db = Invoke-RestMethod http://localhost:8080/api/admin/db
-          $photo = ($db.members | Where-Object id -eq $id).photo
-          "photo: $photo"
-          Invoke-WebRequest "http://localhost:8080$photo" -UseBasicParsing | Select-Object StatusCode, RawContentLength
+          $photo = ((Invoke-RestMethod http://localhost:8080/api/admin/db).members | Where-Object id -eq $id).photo
+          (Invoke-WebRequest "http://localhost:8080$photo" -UseBasicParsing).StatusCode
 
-      - name: Update over the top (same installer again) — data must stay
+      - name: Windows settings — password, keep awake, port (applied without a restart)
         shell: pwsh
         run: |
-          Start-Process dist\PrismaSkySetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=update.log' -Wait
+          Invoke-RestMethod -Method Put http://localhost:8080/api/admin/windows -ContentType 'application/json' -Body '{"password":"sky-test-1","keepAwake":true}' | ConvertTo-Json
+          $s = Invoke-RestMethod http://localhost:8080/api/admin/session
+          if (-not $s.passwordSet) { throw 'Password not set' }
+          try { Invoke-RestMethod http://localhost:8080/api/admin/windows; throw 'Admin open without signing in' } catch { if ($_.Exception.Response.StatusCode.value__ -ne 401) { throw $_ } }
+          Invoke-RestMethod -Method Post http://localhost:8080/api/admin/login -ContentType 'application/json' -Body '{"password":"sky-test-1"}' -SessionVariable web | Out-Null
+          $ac = (powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE | Select-String 'Current AC Power Setting Index').ToString()
+          "sleep (AC): $ac"
+          if ($ac -notmatch '0x00000000') { throw 'Keep awake was not applied' }
+          Invoke-RestMethod -Method Put http://localhost:8080/api/admin/windows -ContentType 'application/json' -Body '{"port":8090}' -WebSession $web | ConvertTo-Json
+          Start-Sleep 3
+          Invoke-RestMethod http://localhost:8090/api/version | Out-Null
+          $old = $true; try { Invoke-RestMethod http://localhost:8080/api/version -TimeoutSec 2 | Out-Null } catch { $old = $false }
+          if ($old) { throw 'Still answering on the old port' }
+          if (-not (Select-String "$env:ProgramData\Prisma Sky\prisma-sky.ini" -Pattern 'Port=8090' -Quiet)) { throw 'Port not saved' }
+          if (-not (Select-String "$env:ProgramData\Prisma Sky\Prisma Sky admin.url" -Pattern 'localhost:8090' -Quiet)) { throw 'Admin link not updated' }
+          if (((Get-NetFirewallRule -DisplayName 'Prisma Sky') | Get-NetFirewallPortFilter).LocalPort -ne '8090') { throw 'Firewall rule not updated' }
+          # a busy port is refused and Prisma Sky stays where it is
+          $busy = [System.Net.Sockets.TcpListener]::new([Net.IPAddress]::Any, 8095); $busy.Start()
+          try { Invoke-RestMethod -Method Put http://localhost:8090/api/admin/windows -ContentType 'application/json' -Body '{"port":8095}' -WebSession $web; throw 'A busy port was accepted' } catch { if ($_.Exception.Response.StatusCode.value__ -ne 400) { throw $_ } }
+          $busy.Stop()
+          Restart-Service PrismaSky
           $ok = $false
-          for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
-            try { Invoke-RestMethod http://localhost:8080/api/version -TimeoutSec 2 | Out-Null; $ok = $true } catch { Start-Sleep 1 }
-          }
-          if (-not $ok) { throw 'The server did not come back after the update' }
-          $db = Invoke-RestMethod http://localhost:8080/api/admin/db
-          if (-not ($db.members | Where-Object { $_.photo })) { throw 'Data was lost in the update' }
-          'update kept the data'
+          for ($i = 0; $i -lt 40 -and -not $ok; $i++) { try { Invoke-RestMethod http://localhost:8090/api/version -TimeoutSec 2 | Out-Null; $ok = $true } catch { Start-Sleep 1 } }
+          if (-not $ok) { throw 'Not back on 8090 after a restart' }
+          'settings OK'
 
-      - name: Uninstall — service and firewall rule go, data stays
+      - name: Update (a newer MSI) — data and settings stay
         shell: pwsh
         run: |
-          Start-Process "C:\Program Files\Prisma Sky\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
-          Start-Sleep 5
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version.Split('.')
+          ./windows/build.ps1 -Version "$($v[0]).$($v[1]).$([int]$v[2] + 1)"
+          $p = Start-Process msiexec -ArgumentList '/i','dist\PrismaSkySetup.msi','/qn','/l*v','update.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "update failed with $($p.ExitCode)" }
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) { try { Invoke-RestMethod http://localhost:8090/api/version -TimeoutSec 2 | Out-Null; $ok = $true } catch { Start-Sleep 1 } }
+          if (-not $ok) { throw 'Not back on 8090 after the update' }
+          $web = $null
+          Invoke-RestMethod -Method Post http://localhost:8090/api/admin/login -ContentType 'application/json' -Body '{"password":"sky-test-1"}' -SessionVariable web | Out-Null
+          $db = Invoke-RestMethod http://localhost:8090/api/admin/db -WebSession $web
+          if (-not ($db.members | Where-Object { $_.photo })) { throw 'Data was lost in the update' }
+          (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'Prisma Sky' | Select-Object DisplayName, DisplayVersion) | Format-Table
+          'update kept the data and settings'
+
+      - name: Uninstall — service, firewall rule and shortcuts go, data stays
+        shell: pwsh
+        run: |
+          $code = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'Prisma Sky').PSChildName
+          $p = Start-Process msiexec -ArgumentList '/x',$code,'/qn','/l*v','uninstall.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstall failed with $($p.ExitCode)" }
           if (Get-Service PrismaSky -ErrorAction SilentlyContinue) { throw 'The service is still there' }
           if (Get-NetFirewallRule -DisplayName 'Prisma Sky' -ErrorAction SilentlyContinue) { throw 'The firewall rule is still there' }
+          if (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Prisma Sky admin.lnk") { throw 'Shortcut still there' }
+          if (Test-Path 'C:\Program Files\Prisma Sky\app') { throw 'Program files still there' }
           if (-not (Test-Path "$env:ProgramData\Prisma Sky\data\db.json")) { throw 'Uninstall removed the data' }
           'uninstall OK, data kept'
 
@@ -100,27 +157,41 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          Get-Content install.log -Tail 40 -ErrorAction SilentlyContinue
-          Get-ChildItem "$env:ProgramData\Prisma Sky\logs" -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+          Get-ChildItem "$env:ProgramData\Prisma Sky\logs" -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 30 }
+          foreach ($l in 'install.log','update.log','uninstall.log') { if (Test-Path $l) { "== $l"; Select-String $l -Pattern 'Return value 3|Error \d{4}' | Select-Object -First 10 } }
+
+      - name: Rebuild the release MSI
+        shell: pwsh
+        run: ./windows/build.ps1
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PrismaSkySetup
-          path: dist/PrismaSkySetup.exe
+          name: PrismaSkySetup-msi
+          path: dist/PrismaSkySetup.msi
           retention-days: 30
 
-      - name: Attach to the GitHub Release
+      - name: Publish the preview (windows-installer branch)
+        if: github.ref == 'refs/heads/windows-installer'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete windows-preview --cleanup-tag -y 2>$null
+          $notes = "Test build of the Windows installer from the windows-installer branch ($env:GITHUB_SHA). Not part of a released version yet. See windows/README.md on that branch."
+          gh release create windows-preview dist/PrismaSkySetup.msi --prerelease --target $env:GITHUB_SHA --title 'Windows installer preview' --notes $notes
+          if ($LASTEXITCODE -ne 0) { throw 'Could not publish the preview' }
+
+      - name: Attach to the GitHub Release (main)
         if: github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          # docker.yml creates the release for a new version; wait for it
           for ($i = 0; $i -lt 40; $i++) {
             gh release view "v$version" --json tagName 2>$null | Out-Null
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep 30
           }
-          gh release upload "v$version" dist/PrismaSkySetup.exe --clobber
-          if ($LASTEXITCODE -ne 0) { throw "Couldn't attach the installer to release v$version" }
+          gh release upload "v$version" dist/PrismaSkySetup.msi --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Couldn't attach the MSI to release v$version" }
