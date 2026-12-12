@@ -28,6 +28,7 @@ export default defineConfig({
           label: 'Getting started',
           items: [
             { label: 'Install', slug: 'start/install' },
+            { label: 'Install on Windows', slug: 'start/install-windows' },
             { label: 'Set up the iPad & iPhone', slug: 'start/devices' },
             { label: 'First steps', slug: 'start/first-steps' },
           ],

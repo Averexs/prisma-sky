@@ -152,7 +152,10 @@ app.get('/api/health', (req, res) => res.json({ ok: true, version: VERSION }));
 // The household clock: the server's time zone (TZ in docker-compose). Screens
 // follow it for sleep, so a screen whose own clock is set to another time zone
 // (a Raspberry Pi left on UTC, say) still sleeps on time.
-const SERVER_TZ = process.env.TZ || '';
+// How this server was installed: 'docker' (the image sets nothing) or 'windows' (the installer sets it)
+const PLATFORM = process.env.PRISMA_PLATFORM || 'docker';
+// On Windows the PC's own time zone is the household's; in Docker only an explicit TZ counts
+const SERVER_TZ = process.env.TZ || (PLATFORM === 'windows' ? (Intl.DateTimeFormat().resolvedOptions().timeZone || '') : '');
 function sleepNow() {
   const s = db().settings.sleep || {};
   const now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
@@ -167,7 +170,7 @@ app.get('/api/display', (req, res) => {
 app.get('/api/version', (req, res) => {
   const { hm, asleep } = sleepNow();
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ version: db().version, serverTime: Date.now(), clock: { tz: SERVER_TZ, time: hm, asleep, offset: -new Date().getTimezoneOffset() } });
+  res.json({ version: db().version, serverTime: Date.now(), clock: { tz: SERVER_TZ, time: hm, asleep, offset: -new Date().getTimezoneOffset(), platform: PLATFORM } });
 });
 app.get('/api/state', (req, res) => res.json(publicState()));
 
@@ -655,6 +658,30 @@ app.get('/api/admin/db', (req, res) => {
   res.json(Object.assign(d, { calendarStatus: calendar.status() }));
 });
 
+// ---- Windows install: the address to open on tablets, and a notice when a newer installer is out
+const PKG_VERSION = require('../package.json').version;
+let latestRelease = null;
+function newer(a, b) { const x = String(a).replace(/^v/, '').split('.').map(Number), y = String(b).replace(/^v/, '').split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; }
+async function checkRelease() {
+  try {
+    const r = await fetch('https://api.github.com/repos/Averexs/prisma-sky/releases/latest', { headers: { 'User-Agent': 'prisma-sky/' + PKG_VERSION, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10000) });
+    if (!r.ok) return;
+    const j = await r.json();
+    const asset = (j.assets || []).find(a => /^PrismaSkySetup.*\.exe$/i.test(a.name));
+    latestRelease = { version: String(j.tag_name || '').replace(/^v/, ''), url: asset ? asset.browser_download_url : j.html_url, notes: j.html_url };
+  } catch (e) {}
+}
+if (PLATFORM === 'windows') { setTimeout(checkRelease, 20 * 1000).unref(); setInterval(checkRelease, 12 * 3600 * 1000).unref(); }
+app.get('/api/admin/about', (req, res) => {
+  const os = require('os');
+  const ips = [];
+  Object.values(os.networkInterfaces()).forEach(list => (list || []).forEach(a => { if (a.family === 'IPv4' && !a.internal && !/^169\.254\./.test(a.address)) ips.push(a.address); }));
+  res.json({
+    platform: PLATFORM, version: PKG_VERSION, port: PORT,
+    urls: ips.map(ip => 'http://' + ip + (PORT === 80 ? '' : ':' + PORT) + '/'),
+    update: PLATFORM === 'windows' && latestRelease && newer(latestRelease.version, PKG_VERSION) ? latestRelease : null
+  });
+});
 app.get('/api/admin/ha/go2rtc', async (req, res) => {
   try { res.json({ streams: await ha.go2rtcStreams(req.query.url) }); }
   catch (e) { res.status(400).json({ error: e.name === 'TimeoutError' ? 'Couldn’t reach go2rtc at that address. Check it and that port 1984 is open on Frigate.' : (e.cause ? 'Couldn’t reach go2rtc at that address. Check it and that port 1984 is open on Frigate.' : e.message) }); }

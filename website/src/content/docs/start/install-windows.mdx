@@ -1,0 +1,42 @@
+---
+title: Install on Windows
+description: Install the Prisma Sky server on a Windows PC with a regular setup program. No Docker needed.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+If you have a Windows 10 or 11 PC that stays on at home, you can run Prisma Sky on it with a normal installer, without Docker.
+
+<Steps>
+
+1. Download **[PrismaSkySetup.exe](https://github.com/Averexs/prisma-sky/releases/latest/download/PrismaSkySetup.exe)**.
+
+2. Open it. Windows may show **"Windows protected your PC"**, because the installer isn't signed with a paid certificate yet. Click **More info**, then **Run anyway**.
+
+3. Follow the steps:
+   - **Port:** keep **8080** unless another program on the PC already uses it.
+   - **Admin password:** set one if you'd rather not have anyone on your Wi-Fi able to change settings.
+   - **Keep this PC from going to sleep:** leave this ticked, so the dashboard keeps working.
+
+4. When it finishes, the admin console opens. The menu on the left shows the address to open on your tablets, for example `http://192.168.1.20:8080`. Then carry on with [Set up the iPad & iPhone](/start/devices/).
+
+</Steps>
+
+Prisma Sky runs in the background as a Windows service. It starts with the PC, even before anyone signs in, so there's no window to keep open. The Start menu has shortcuts to the **admin console**, the **dashboard** and your **data folder**.
+
+## Updating
+
+When a newer version is out, the admin console shows an **Update** button. Download the new installer and run it. Your settings, photos and everything else stay.
+
+## Good to know
+
+- **The PC has to stay on.** If it sleeps or is switched off, the tablets can't load the dashboard. A desktop PC is a better choice than a laptop that gets closed and carried around.
+- **Your data** is kept in `C:\ProgramData\Prisma Sky\data`. Back it up from **Admin → Backup**.
+- **Time zone:** Prisma Sky uses the PC's time zone for sleep times and the calendar.
+- **Recipe import** uses Microsoft Edge, which is already on the PC, to read recipe sites that need a browser.
+- **Changing the port or password:** run the installer again.
+- **Uninstalling:** use **Settings → Apps → Prisma Sky → Uninstall**. It asks whether to delete your data too. If you keep it, installing again later picks it up.
+
+<Aside title="Switching between Windows and Docker">
+To move from Windows to Docker or back, download a backup from **Admin → Backup**. Then restore it on the new install.
+</Aside>

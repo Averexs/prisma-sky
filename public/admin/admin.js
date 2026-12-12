@@ -768,7 +768,7 @@ async function sleepClock(c) {
   const sl = DB.settings.sleep || {};
   let msg;
   if (!k.tz) msg = `<div class="warn">⚠️ The server doesn’t know your time zone, so it’s using UTC (it thinks it’s <b>${esc(fmt(k.time))}</b>). Add <code>- TZ=${esc(myTZ || 'America/New_York')}</code> under <code>environment:</code> in Prisma Sky’s docker-compose file and restart it. Until then, each screen sleeps by its own clock.</div>`;
-  else if (mismatch) msg = `<div class="warn">⚠️ The server’s time zone is <b>${esc(k.tz)}</b> (it’s <b>${esc(fmt(k.time))}</b> there), but this computer says <b>${esc(fmt(myHM))}</b>${myTZ ? ' (' + esc(myTZ) + ')' : ''}. Screens follow the server, so if that’s the wrong time zone, change <code>TZ</code> in Prisma Sky’s docker-compose file and restart it.</div>`;
+  else if (mismatch) msg = `<div class="warn">⚠️ The server’s time zone is <b>${esc(k.tz)}</b> (it’s <b>${esc(fmt(k.time))}</b> there), but this computer says <b>${esc(fmt(myHM))}</b>${myTZ ? ' (' + esc(myTZ) + ')' : ''}. Screens follow the server, so if that’s the wrong time zone, ${k.platform === 'windows' ? 'change the time zone on the PC that runs Prisma Sky (Settings → Time &amp; language), then restart the “Prisma Sky” service or the PC' : 'change <code>TZ</code> in Prisma Sky’s docker-compose file and restart it'}.</div>`;
   else msg = `<p class="hint" style="margin:0">🕒 Screens follow the server’s clock: it’s <b>${esc(fmt(k.time))}</b> (${esc(k.tz)}). ${!sl.enabled ? 'Nightly sleep is off.' : k.asleep ? `The dashboard is asleep now, until ${esc(fmt(sl.end))}.` : `The dashboard goes to sleep at ${esc(fmt(sl.start))}.`} After a tap, a screen stays awake for ${Number(sl.wakeMinutes) || 2} minute${(Number(sl.wakeMinutes) || 2) === 1 ? '' : 's'} before it goes back to sleep.</p>`;
   const box = document.createElement('div'); box.className = 'panel'; box.innerHTML = msg;
   const lead = $('.lead', c); if (lead) lead.after(box);
@@ -1303,6 +1303,14 @@ function editRecipe(r, isNew) {
   if (fv) fv.onclick = async () => { await run(() => api('PUT', '/api/recipes/' + r.id, { favorite: !r.favorite }), r.favorite ? 'Removed from favorites' : 'Added to favorites'); dlg.remove(); await reload(); render(); };
 }
 
+// Windows install: show the address tablets should open, and a newer installer when there is one
+function winInfo(a) {
+  const box = document.createElement('div'); box.className = 'win-info';
+  box.innerHTML = (a.urls.length ? `<div class="hint">📱 On tablets, open</div>${a.urls.map(u => `<div class="win-url">${esc(u)}</div>`).join('')}` : '') +
+    (a.update ? `<a class="btn block primary" href="${esc(a.update.url)}" target="_blank" rel="noopener">⬇️ Update to ${esc(a.update.version)}</a><div class="hint">Run the download to update. Your data stays.</div>` : '');
+  const foot = $('.side-foot'); foot.insertBefore(box, foot.firstChild);
+}
+
 // ---------------------------------------------------------------- boot
 async function start() {
   try {
@@ -1313,7 +1321,9 @@ async function start() {
     if (APP_VERSION) $('#app-ver').textContent = 'Prisma Sky v' + APP_VERSION + ' · What’s new ↗';
     $('#shell').classList.remove('hidden');
     render();
-    if (!s.passwordSet) toast('Tip: set ADMIN_PASSWORD in docker-compose.yml to protect this console');
+    const about = await api('GET', '/api/admin/about').catch(() => null);
+    if (about && about.platform === 'windows') winInfo(about);
+    if (!s.passwordSet) toast(about && about.platform === 'windows' ? 'Tip: run the Prisma Sky installer again to set an admin password for this console' : 'Tip: set ADMIN_PASSWORD in docker-compose.yml to protect this console');
   } catch (e) { if (!$('#login').classList.contains('hidden')) return; toast(e.message, true); }
 }
 start();

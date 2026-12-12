@@ -5,3 +5,6 @@ data
 website
 extras
 docs
+windows/
+build/
+dist/

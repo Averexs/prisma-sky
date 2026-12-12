@@ -10,7 +10,7 @@
 
 **🌈 [prisma-sky.com](https://prisma-sky.com)** — guides, screenshots and the full documentation.
 
-A self-hosted, Skylight-style family wall calendar and dashboard. It's built to turn an **old iPad** into a full-screen family hub, and it works on your **iPhone** too. It runs in **Docker**, and you set up everything from a **web admin console**.
+A self-hosted, Skylight-style family wall calendar and dashboard. It's built to turn an **old iPad** into a full-screen family hub, and it works on your **iPhone** too. It runs in **Docker** (or with a **Windows installer**), and you set up everything from a **web admin console**.
 
 - **Dashboard (iPad / iPhone):** `http://<server-ip>:8080/`
 - **Admin console:** `http://<server-ip>:8080/admin`
@@ -116,6 +116,10 @@ ADMIN_PASSWORD=secret TZ=America/New_York npm run dev   # stores data in ./data
 ```
 
 Requires Node 18+.
+
+### Windows (no Docker)
+
+On a Windows 10 or 11 PC that stays on, you can download **[PrismaSkySetup.exe](https://github.com/Averexs/prisma-sky/releases/latest/download/PrismaSkySetup.exe)** and run it. It installs Prisma Sky as a background service, with nothing else needed. Windows may show "Windows protected your PC" because the installer isn't code-signed yet. Click **More info → Run anyway**. See [Install on Windows](https://prisma-sky.com/start/install-windows/) and [`windows/`](windows/README.md).
 
 ## Setting up the iPad
 

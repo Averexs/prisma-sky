@@ -19,7 +19,12 @@ const net = require('net');
 let puppeteer = null;
 try { puppeteer = require('puppeteer-core'); } catch (e) {}
 
-const CANDIDATES = [process.env.CHROMIUM_PATH, '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'];
+const WIN = (process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)'), WIN64 = (process.env.ProgramFiles || 'C:\\Program Files');
+const CANDIDATES = [process.env.CHROMIUM_PATH, '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].concat(process.platform === 'win32' ? [
+  // Windows install: Microsoft Edge is on every PC; Chrome if it's there
+  WIN + '\\Microsoft\\Edge\\Application\\msedge.exe', WIN64 + '\\Microsoft\\Edge\\Application\\msedge.exe',
+  WIN64 + '\\Google\\Chrome\\Application\\chrome.exe', WIN + '\\Google\\Chrome\\Application\\chrome.exe'
+] : []);
 function executable() {
   for (const c of CANDIDATES) if (c && fs.existsSync(c)) return c;
   return null;
