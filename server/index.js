@@ -698,7 +698,7 @@ app.put('/api/admin/windows', async (req, res) => {
   }
   // open the new port before letting go of the old one, so a busy port can't leave Prisma Sky unreachable
   if (newPort !== PORT) {
-    const ok = await new Promise(resolve => {
+    const ok = !(await ipv4Free(newPort)) ? null : await new Promise(resolve => {
       const srv = app.listen(newPort, () => resolve(srv));
       srv.on('error', () => resolve(null));
     });
@@ -934,7 +934,17 @@ setInterval(() => {
 
 ha.start();
 let httpServer = null;
-function startListening(port, triesLeft) {
+// Is the port free on IPv4 too? Windows lets a program hold it on IPv4 only while
+// Node can still open it on IPv6, and tablets connect over IPv4.
+function ipv4Free(port) {
+  return new Promise(resolve => {
+    const t = require('net').createServer();
+    t.once('error', () => resolve(false));
+    t.listen(port, '0.0.0.0', () => t.close(() => resolve(true)));
+  });
+}
+async function startListening(port, triesLeft) {
+  if (win && triesLeft > 0 && !(await ipv4Free(port))) return startListening(port + 1, triesLeft - 1);
   const srv = app.listen(port, () => {
     httpServer = srv;
     if (port !== PORT) {
