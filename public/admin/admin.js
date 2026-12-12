@@ -10,6 +10,8 @@ let APP_VERSION = '';
 let section = location.hash.slice(1) || 'layout';
 
 // ---------------------------------------------------------------- api
+// 2015-03-12 → 03/12/2015 (dates are stored as YYYY-MM-DD)
+function mdy(v) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? `${m[2]}/${m[3]}/${m[1]}` : (v || ''); }
 async function api(method, url, body) {
   const opts = { method, headers: {} };
   if (body instanceof FormData) opts.body = body;
@@ -280,7 +282,7 @@ const COLS = {
       { k: 'color', l: 'Color', t: 'color', def: '#5b7cfa' }, { k: 'birthday', l: 'Birthday', t: 'date', hint: 'Shows on the calendar every year' },
       { k: 'stars', l: 'Stars', t: 'number', def: 0, min: 0 }
     ],
-    cols: [['', m => avatar(m)], ['Name', m => esc(m.name)], ['Color', m => `<span class="dot" style="background:${esc(m.color)}"></span>${esc(m.color)}`], ['Birthday', m => esc(m.birthday || '—')], ['Stars', m => '⭐ ' + (m.stars || 0)]],
+    cols: [['', m => avatar(m)], ['Name', m => esc(m.name)], ['Color', m => `<span class="dot" style="background:${esc(m.color)}"></span>${esc(m.color)}`], ['Birthday', m => esc(mdy(m.birthday) || '—')], ['Stars', m => '⭐ ' + (m.stars || 0)]],
     reorder: true
   },
   calendars: {

@@ -4,6 +4,11 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.16.3 — 2026-12-11
+
+### Changed
+- The family members list in the admin console shows birthdays as mm/dd/yyyy (for example 03/12/1988) instead of 1988-03-12.
+
 ## 1.16.2 — 2026-12-11
 
 ### Fixed
