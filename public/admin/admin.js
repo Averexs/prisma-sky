@@ -768,7 +768,7 @@ async function sleepClock(c) {
   const sl = DB.settings.sleep || {};
   let msg;
   if (!k.tz) msg = `<div class="warn">⚠️ The server doesn’t know your time zone, so it’s using UTC (it thinks it’s <b>${esc(fmt(k.time))}</b>). Add <code>- TZ=${esc(myTZ || 'America/New_York')}</code> under <code>environment:</code> in Prisma Sky’s docker-compose file and restart it. Until then, each screen sleeps by its own clock.</div>`;
-  else if (mismatch) msg = `<div class="warn">⚠️ The server’s time zone is <b>${esc(k.tz)}</b> (it’s <b>${esc(fmt(k.time))}</b> there), but this computer says <b>${esc(fmt(myHM))}</b>${myTZ ? ' (' + esc(myTZ) + ')' : ''}. Screens follow the server, so if that’s the wrong time zone, change <code>TZ</code> in Prisma Sky’s docker-compose file and restart it.</div>`;
+  else if (mismatch) msg = `<div class="warn">⚠️ The server’s time zone is <b>${esc(k.tz)}</b> (it’s <b>${esc(fmt(k.time))}</b> there), but this computer says <b>${esc(fmt(myHM))}</b>${myTZ ? ' (' + esc(myTZ) + ')' : ''}. Screens follow the server, so if that’s the wrong time zone, ${k.platform === 'windows' ? 'change the time zone on the PC that runs Prisma Sky (Settings → Time &amp; language), then restart the “Prisma Sky” service or the PC' : 'change <code>TZ</code> in Prisma Sky’s docker-compose file and restart it'}.</div>`;
   else msg = `<p class="hint" style="margin:0">🕒 Screens follow the server’s clock: it’s <b>${esc(fmt(k.time))}</b> (${esc(k.tz)}). ${!sl.enabled ? 'Nightly sleep is off.' : k.asleep ? `The dashboard is asleep now, until ${esc(fmt(sl.end))}.` : `The dashboard goes to sleep at ${esc(fmt(sl.start))}.`} After a tap, a screen stays awake for ${Number(sl.wakeMinutes) || 2} minute${(Number(sl.wakeMinutes) || 2) === 1 ? '' : 's'} before it goes back to sleep.</p>`;
   const box = document.createElement('div'); box.className = 'panel'; box.innerHTML = msg;
   const lead = $('.lead', c); if (lead) lead.after(box);
@@ -1303,6 +1303,62 @@ function editRecipe(r, isNew) {
   if (fv) fv.onclick = async () => { await run(() => api('PUT', '/api/recipes/' + r.id, { favorite: !r.favorite }), r.favorite ? 'Removed from favorites' : 'Added to favorites'); dlg.remove(); await reload(); render(); };
 }
 
+// Windows install: show the address tablets should open, and a newer installer when there is one
+function winInfo(a) {
+  const box = document.createElement('div'); box.className = 'win-info';
+  box.innerHTML = (a.urls.length ? `<div class="hint">📱 On tablets, open</div>${a.urls.map(u => `<div class="win-url">${esc(u)}</div>`).join('')}` : '') +
+    `<a class="btn block" href="#windows">🪟 Windows settings</a>` +
+    (a.update ? `<a class="btn block primary" href="${esc(a.update.url)}" target="_blank" rel="noopener">⬇️ Update to ${esc(a.update.version)}</a><div class="hint">Run the download to update. Your data stays.</div>` : '');
+  const foot = $('.side-foot'); foot.insertBefore(box, foot.firstChild);
+}
+
+// Windows install: port, admin password, keeping the PC awake
+SECTIONS.windows = async c => {
+  $('#top-title').textContent = 'Windows settings';
+  let w;
+  try { w = await api('GET', '/api/admin/windows'); } catch (e) { c.innerHTML = '<p class="lead">These settings are only for Prisma Sky installed with the Windows installer.</p>'; return; }
+  c.innerHTML = `<h1>🪟 Windows settings</h1><p class="lead">Settings for the PC that runs Prisma Sky. They take effect straight away.</p>
+    <div class="panel"><h2>Admin password</h2>
+      <p class="hint" style="margin-top:0">${w.passwordSet ? '🔒 This console is protected by a password.' : '⚠️ No password is set, so anyone on your home network can open this console.'}</p>
+      ${w.passwordFromEnv ? '<p class="hint">The password is set by the ADMIN_PASSWORD environment variable.</p>' : `
+      <div class="row" style="align-items:flex-end"><label class="f" style="flex:1;max-width:320px"><span>${w.passwordSet ? 'New password' : 'Password'}</span><input type="password" id="wp-pw" autocomplete="new-password"></label>
+      <button class="btn primary" id="wp-pw-save">${w.passwordSet ? 'Change' : 'Set password'}</button>${w.passwordSet ? '<button class="btn" id="wp-pw-clear">Remove password</button>' : ''}</div>`}</div>
+    <div class="panel"><h2>Keep this PC awake</h2>
+      <label class="check"><input type="checkbox" id="wp-awake" ${w.keepAwake ? 'checked' : ''}> Don’t let this PC go to sleep while it’s plugged in</label>
+      <p class="hint">If the PC sleeps, tablets can’t load the dashboard. When you turn this off, Windows goes back to sleeping after 30 minutes.</p></div>
+    <div class="panel"><h2>Port</h2>
+      ${w.portFromEnv ? '<p class="hint">The port is set by the PORT environment variable.</p>' : `
+      <p class="hint" style="margin-top:0">Prisma Sky answers on port <b>${w.port}</b>. Only change it if another program needs this one. Tablets and screens will then need the new address.</p>
+      <div class="row" style="align-items:flex-end"><label class="f" style="max-width:160px"><span>Port</span><input type="number" id="wp-port" min="1" max="65535" value="${w.port}"></label><button class="btn" id="wp-port-save">Change port</button></div>`}</div>
+    <p class="hint">Saved in <code>${esc(w.iniPath)}</code>.</p>`;
+  const put = body => api('PUT', '/api/admin/windows', body);
+  const pwSave = $('#wp-pw-save', c);
+  if (pwSave) pwSave.onclick = async () => {
+    const pw = $('#wp-pw', c).value;
+    if (pw.length < 4) return toast('Use at least 4 characters', true);
+    try { await put({ password: pw }); toast('Password saved'); SECTIONS.windows(c); } catch (e) { toast(e.message, true); }
+  };
+  const pwClear = $('#wp-pw-clear', c);
+  if (pwClear) pwClear.onclick = async () => {
+    if (!confirm('Remove the admin password? Anyone on your home network will be able to open this console.')) return;
+    try { await put({ password: '' }); toast('Password removed'); SECTIONS.windows(c); } catch (e) { toast(e.message, true); }
+  };
+  $('#wp-awake', c).onchange = async e => {
+    try { await put({ keepAwake: e.target.checked }); toast(e.target.checked ? 'This PC will stay awake while plugged in' : 'This PC can sleep again'); } catch (err) { toast(err.message, true); e.target.checked = !e.target.checked; }
+  };
+  const portSave = $('#wp-port-save', c);
+  if (portSave) portSave.onclick = async () => {
+    const port = parseInt($('#wp-port', c).value, 10);
+    if (port === w.port) return toast('That’s already the port');
+    if (!confirm(`Switch Prisma Sky to port ${port}? Tablets and screens will need the new address, ending in :${port}.`)) return;
+    try {
+      await put({ port });
+      toast('Switching to port ' + port + '…');
+      setTimeout(() => { location.href = location.protocol + '//' + location.hostname + ':' + port + '/admin/#windows'; }, 1200);
+    } catch (e) { toast(e.message, true); }
+  };
+};
+
 // ---------------------------------------------------------------- boot
 async function start() {
   try {
@@ -1313,7 +1369,9 @@ async function start() {
     if (APP_VERSION) $('#app-ver').textContent = 'Prisma Sky v' + APP_VERSION + ' · What’s new ↗';
     $('#shell').classList.remove('hidden');
     render();
-    if (!s.passwordSet) toast('Tip: set ADMIN_PASSWORD in docker-compose.yml to protect this console');
+    const about = await api('GET', '/api/admin/about').catch(() => null);
+    if (about && about.platform === 'windows') winInfo(about);
+    if (!s.passwordSet) toast(about && about.platform === 'windows' ? 'Tip: set an admin password under 🪟 Windows settings to protect this console' : 'Tip: set ADMIN_PASSWORD in docker-compose.yml to protect this console');
   } catch (e) { if (!$('#login').classList.contains('hidden')) return; toast(e.message, true); }
 }
 start();

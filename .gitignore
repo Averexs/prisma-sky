@@ -1,2 +1,6 @@
 node_modules
 data
+
+# Windows installer build output
+/build/
+/dist/

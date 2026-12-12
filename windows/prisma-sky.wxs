@@ -1,0 +1,126 @@
+<!--
+  Prisma Sky for Windows: MSI package (WiX Toolset 5).
+
+  Installs the Prisma Sky server as the "Prisma Sky" Windows service, with its own copy of
+  Node.js, so nothing else (no Docker) is needed. Built by windows/build.ps1, which
+  .github/workflows/windows.yml runs.
+
+    Program files:  C:\Program Files\Prisma Sky
+    Your data:      C:\ProgramData\Prisma Sky   (never removed by an update or uninstall)
+
+  The port, admin password and keep-awake setting are changed in the admin console
+  (Windows settings); the server keeps the firewall rule and Start menu links in step.
+  Silent install:  msiexec /i PrismaSkySetup.msi /qn
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="Prisma Sky" Manufacturer="Averexs" Version="$(var.Version)"
+           UpgradeCode="5B1C7C55-0C0F-4E7B-9C1D-2B6A4E8F3A10" Scope="perMachine" Compressed="yes" InstallerVersion="500">
+    <SummaryInformation Description="Prisma Sky family dashboard server" />
+
+    <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="A newer version of Prisma Sky is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="PrismaIcon" SourceFile="prisma-sky.ico" />
+    <Property Id="ARPPRODUCTICON" Value="PrismaIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://prisma-sky.com" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/Averexs/prisma-sky/issues" />
+
+    <!-- The earlier preview used a setup .exe (Inno Setup); it has to be uninstalled first.
+         Its uninstaller keeps your data. -->
+    <Property Id="INNOPRISMA">
+      <RegistrySearch Root="HKLM" Bitness="always64" Type="raw" Name="UninstallString"
+                      Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6B7C2E8A-4F1D-4C3B-9E2A-7D5F1A0C9B31}_is1" />
+    </Property>
+    <Launch Condition="Installed OR NOT INNOPRISMA"
+            Message="An earlier test version of Prisma Sky (installed with PrismaSkySetup.exe) is on this PC. Uninstall it first in Settings > Apps > Prisma Sky, and choose No when it asks to delete your data. Then run this installer again." />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Prisma Sky">
+        <Directory Id="APPDIR" Name="app" />
+        <Directory Id="NODEDIR" Name="node" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DATAROOT" Name="Prisma Sky">
+        <Directory Id="DATADIR" Name="data" />
+        <Directory Id="LOGDIR" Name="logs" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <ComponentGroup Id="AppFiles" Directory="APPDIR">
+      <Files Include="!(bindpath.app)\**" />
+    </ComponentGroup>
+    <ComponentGroup Id="NodeFiles" Directory="NODEDIR">
+      <Files Include="!(bindpath.node)\**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="ServiceFiles" Directory="INSTALLFOLDER">
+      <Component Id="Service" Guid="0E5C5B2F-5C51-4C64-9A55-2F0B3C1D7E41">
+        <File Id="WinSW" Source="!(bindpath.build)\PrismaSkyService.exe" KeyPath="yes" />
+        <File Id="WinSWConfig" Source="PrismaSkyService.xml" />
+        <File Id="AppIcon" Source="prisma-sky.ico" />
+        <ServiceInstall Id="PrismaSkyService" Name="PrismaSky" DisplayName="Prisma Sky"
+                        Description="Prisma Sky family dashboard server" Type="ownProcess" Start="auto"
+                        ErrorControl="normal" Account="LocalSystem" Vital="yes">
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart"
+                              RestartServiceDelayInSeconds="5" ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Id="PrismaSkyServiceControl" Name="PrismaSky" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+
+      <!-- your data and logs: created once, never removed -->
+      <Component Id="DataFolders" Directory="DATADIR" Guid="7A3D9F1E-2B4C-4E6A-8D5F-1C0B9A8E7D62" Permanent="yes">
+        <CreateFolder />
+      </Component>
+      <Component Id="LogFolder" Directory="LOGDIR" Guid="3F6E2A1D-9C8B-4A7E-B5D4-6E1F0A2C3B84" Permanent="yes">
+        <CreateFolder />
+      </Component>
+
+      <!-- Start menu: the .url files are written by the server so they always have the right port -->
+      <Component Id="StartMenu" Directory="ProgramMenuFolder" Guid="C2B1A0F9-8E7D-4C6B-A594-3D2E1F0A9B87">
+        <Shortcut Id="AdminShortcut" Name="Prisma Sky admin" Description="Set up Prisma Sky"
+                  Target="[DATAROOT]Prisma Sky admin.url" Icon="PrismaIcon" />
+        <Shortcut Id="DashboardShortcut" Name="Prisma Sky dashboard" Description="Open the Prisma Sky dashboard"
+                  Target="[DATAROOT]Prisma Sky dashboard.url" Icon="PrismaIcon" />
+        <Shortcut Id="DataShortcut" Name="Prisma Sky data folder" Target="[DATAROOT]" />
+        <RegistryValue Root="HKLM" Key="Software\Prisma Sky" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="Prisma Sky" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentGroupRef Id="NodeFiles" />
+      <ComponentGroupRef Id="ServiceFiles" />
+    </Feature>
+
+    <!-- Uninstall (not an update): remove the firewall rule the server made -->
+    <SetProperty Id="RemoveFirewallRule" Sequence="execute" Before="RemoveFirewallRule"
+                 Value="&quot;[System64Folder]netsh.exe&quot; advfirewall firewall delete rule &quot;name=Prisma Sky&quot;" />
+    <CustomAction Id="RemoveFirewallRule" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveFirewallRule" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+    <!-- Finish page: open the admin console -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open the Prisma Sky admin console" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <CustomAction Id="OpenAdmin" BinaryRef="Wix4UtilCA_X64" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
+
+    <WixVariable Id="WixUILicenseRtf" Value="license.rtf" />
+    <WixVariable Id="WixUIBannerBmp" Value="banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="dialog.bmp" />
+    <UI>
+      <ui:WixUI Id="WixUI_Minimal" />
+      <Publish Dialog="ExitDialog" Control="Finish" Property="WixShellExecTarget" Value="[DATAROOT]Prisma Sky admin.url" Order="1"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="OpenAdmin" Order="2"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+  </Package>
+</Wix>

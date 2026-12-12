@@ -1,0 +1,16 @@
+<!-- WinSW runs Prisma Sky (node.exe) as the "Prisma Sky" Windows service. The MSI installs the service;
+     the port, admin password and keep-awake are set in the admin console (C:\ProgramData\Prisma Sky\prisma-sky.ini). -->
+<service>
+  <id>PrismaSky</id>
+  <name>Prisma Sky</name>
+  <description>Prisma Sky family dashboard server</description>
+  <executable>%BASE%\node\node.exe</executable>
+  <arguments>"%BASE%\app\server\index.js"</arguments>
+  <workingdirectory>%BASE%\app</workingdirectory>
+  <env name="PRISMA_PLATFORM" value="windows"/>
+  <env name="NODE_ENV" value="production"/>
+  <env name="DATA_DIR" value="%ProgramData%\Prisma Sky\data"/>
+  <logpath>%ProgramData%\Prisma Sky\logs</logpath>
+  <log mode="roll-by-size"><sizeThreshold>2048</sizeThreshold><keepFiles>4</keepFiles></log>
+  <stoptimeout>15 sec</stoptimeout>
+</service>
