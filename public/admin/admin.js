@@ -10,6 +10,14 @@ let APP_VERSION = '';
 let section = location.hash.slice(1) || 'layout';
 
 // ---------------------------------------------------------------- api
+// 03/12/2015 (or 3/12/2015) → 2015-03-12; null if it isn't a real date
+function parseMdy(v) {
+  const m = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s*$/.exec(String(v || ''));
+  if (!m) return null;
+  const mo = +m[1], d = +m[2], y = +m[3], dt = new Date(y, mo - 1, d);
+  if (y < 1900 || dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
 // 2015-03-12 → 03/12/2015 (dates are stored as YYYY-MM-DD)
 function mdy(v) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? `${m[2]}/${m[3]}/${m[1]}` : (v || ''); }
 async function api(method, url, body) {
@@ -131,6 +139,8 @@ function fieldHtml(f, obj) {
       input = `<div class="days chips">${DB.members.map(m => `<label><input type="checkbox" data-k="${f.k}" data-t="members" value="${m.id}" ${(v || []).includes(m.id) ? 'checked' : ''}>${esc(m.avatar || '')} ${esc(m.name)}</label>`).join('') || '<span class="hint">Add family members first</span>'}</div>`; break;
     case 'emoji':
       input = emojiField(id, `data-k="${f.k}" data-t="text"`, v); break;
+    case 'mdy': // a date typed as mm/dd/yyyy (stored as YYYY-MM-DD)
+      input = `<input type="text" id="${id}" data-k="${f.k}" data-t="mdy" value="${esc(mdy(v))}" placeholder="mm/dd/yyyy" inputmode="numeric" maxlength="10" autocomplete="off">`; break;
     default:
       input = `<input type="${f.t || 'text'}" id="${id}" data-k="${f.k}" data-t="text" value="${esc(v ?? '')}" placeholder="${esc(f.ph || '')}">`;
   }
@@ -148,6 +158,7 @@ function readForm(root, base) {
       if (el.checked) multi[k].push(t === 'weekdays' ? Number(el.value) : el.value);
     } else if (t === 'number') setPath(out, k, el.value === '' ? '' : Number(el.value));
     else if (t === 'datetime') setPath(out, k, el.value ? new Date(el.value).getTime() : null);
+    else if (t === 'mdy') setPath(out, k, parseMdy(el.value) || '');
     else setPath(out, k, el.value);
   });
   Object.keys(multi).forEach(k => setPath(out, k, multi[k]));
@@ -155,6 +166,12 @@ function readForm(root, base) {
 }
 function wireForm(root, fields, obj, onChange) {
   root.addEventListener('input', e => {
+    if (e.target.dataset.t === 'mdy' && !(e.inputType || '').startsWith('delete')) {
+      // add the slashes as you type: 0312 → 03/12/
+      const d = e.target.value.replace(/\D/g, '').slice(0, 8);
+      e.target.value = d.length > 4 ? `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}` : d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}${d.length === 4 ? '/' : ''}` : d + (d.length === 2 ? '/' : '');
+      e.target.classList.remove('bad');
+    }
     const m = e.target.dataset.mirror;
     if (m) { const c = $('#' + m, root); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) c.value = e.target.value; }
     if (e.target.type === 'color') { const t = $(`[data-mirror="${e.target.id}"]`, root); if (t) t.value = e.target.value; }
@@ -279,7 +296,7 @@ const COLS = {
     lead: 'Profiles color-code calendar events and own chores, stars and rewards.',
     fields: [
       { k: 'name', l: 'Name' }, { k: 'avatar', l: 'Emoji (used when there’s no photo)', t: 'emoji', def: '🙂' },
-      { k: 'color', l: 'Color', t: 'color', def: '#5b7cfa' }, { k: 'birthday', l: 'Birthday', t: 'date', hint: 'Shows on the calendar every year' },
+      { k: 'color', l: 'Color', t: 'color', def: '#5b7cfa' }, { k: 'birthday', l: 'Birthday', t: 'mdy', hint: 'mm/dd/yyyy · shows on the calendar every year' },
       { k: 'stars', l: 'Stars', t: 'number', def: 0, min: 0 }
     ],
     cols: [['', m => avatar(m)], ['Name', m => esc(m.name)], ['Color', m => `<span class="dot" style="background:${esc(m.color)}"></span>${esc(m.color)}`], ['Birthday', m => esc(mdy(m.birthday) || '—')], ['Stars', m => '⭐ ' + (m.stars || 0)]],
@@ -443,6 +460,8 @@ function editItem(col, item) {
       <div class="hint" style="color:var(--muted);font-size:12px;margin-top:6px">Optional. Shown instead of the emoji everywhere on the dashboard. It’s cropped to a circle automatically.</div></div></div>` : '';
   const dlg = dialog((item ? 'Edit ' : 'New ') + def.single, `${photoRow}<div class="formroot">${formHtml(def.fields, obj)}</div>${def.dialogExtra || ''}`, {
     onSave: async body => {
+      const badDate = $$('[data-t="mdy"]', body).find(el => el.value.trim() && !parseMdy(el.value));
+      if (badDate) { badDate.classList.add('bad'); badDate.focus(); toast('Enter the date as mm/dd/yyyy, e.g. 03/12/2015', true); return false; }
       const data = readForm($('.formroot', body), obj);
       if (col === 'members') {
         if (!String(data.name || '').trim()) { toast('Enter a name', true); return false; }

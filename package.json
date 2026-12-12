@@ -1,6 +1,6 @@
 {
   "name": "prisma-sky",
-  "version": "1.16.3",
+  "version": "1.16.4",
   "license": "MIT",
   "description": "Self-hosted family wall dashboard (Skylight-style) for old iPads",
   "main": "server/index.js",

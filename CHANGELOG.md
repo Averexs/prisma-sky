@@ -4,6 +4,11 @@ All notable changes to Prisma Sky. Versions follow [semantic versioning](https:/
 
 Docker images are published for every version, e.g. `ghcr.io/averexs/prisma-sky:1.3.0`. `:latest` always points to the newest one.
 
+## 1.16.4 — 2026-12-11
+
+### Changed
+- A family member's **Birthday** box in the admin console takes the date as mm/dd/yyyy, whatever your browser's language. Before, it used the browser's built-in date picker, which formats dates its own way. The slashes are added as you type, so 07041985 becomes 07/04/1985. A date that doesn't exist, like 02/30/1990, is flagged and not saved.
+
 ## 1.16.3 — 2026-12-11
 
 ### Changed
